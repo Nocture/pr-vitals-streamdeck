@@ -219,7 +219,7 @@ test("an unknown style falls back to each key's own default", async () => {
   expect(shown(deployKey)).toEqual(["Deploy", "0", "approved"]);
 });
 
-test("a press switches the XL to the PR Vitals profile", async () => {
+test("a press switches the XL to the PR Vitals list profile of the key", async () => {
   await startPlugin();
   const mine = appear("mine");
   const deploy = appear("deploy");

@@ -83,9 +83,11 @@ Jira.
 ## What the plugin finds by itself
 
 The plugin checks the token of each account that is set up. It does this when the first key that shows data
-appears, or when you open the settings of a key. It checks every account then, also one that no key on screen shows.
-So a GitHub key can get its Jira site from your Bitbucket account. With two accounts, the plugin tries what Bitbucket
-gives first, because Bitbucket and Jira share your Atlassian account.
+appears, or when you open the settings of a key. Before that, it checks no token and looks for no Jira site. It
+checks every account then, also one that no key on screen shows. The check gives your name, the line below **Token**
+on the **Account** tab, and the site names and emails for Jira. So a GitHub key can get its Jira site from your
+Bitbucket account. With two accounts, the plugin tries what Bitbucket gives first, because Bitbucket and Jira share
+your Atlassian account.
 
 | What | Where it comes from |
 | --- | --- |
@@ -107,6 +109,5 @@ that gave them fails later. After a restart, it looks for them again with the to
 - Bitbucket: `api.bitbucket.org`, with the Bitbucket token.
 - Jira: the plugin reads the cloud ID of a site from `https://<site>/_edge/tenant_info`. That call needs no token.
   Then it calls Atlassian's gateway, `api.atlassian.com`, with your email and the Jira token.
-- The plugin reads the pull requests of a host only while a key that shows that host is on screen.
-- It checks the tokens and looks for the Jira site only after a key that shows data appeared, or after you opened
-  the settings of a key.
+- [When it updates](how-it-works.md#when-it-updates) tells when the plugin calls each host and Jira.
+  [What the plugin finds by itself](#what-the-plugin-finds-by-itself) tells when it checks the tokens.

@@ -14,28 +14,25 @@ above the problem, for example "GitHub" and "token expired". See
 | "Add GitHub token" or "Add Bitbucket token" | Both | The key is set to an account that has no token | Press the key. It opens the token page of that host. Make a token and paste it. Or drag a new key in its place: a new key shows all accounts |
 | "Token expired" | Both | The host refused the token (HTTP 401). It expired, or it was deleted | Press the key. It opens the token page of the host. Make a new token |
 | "Token needs SSO" | GitHub | The organisation uses SAML single sign-on, and the token is not authorised for it | Press the key. It opens the token list. Authorise the token there: see step 6 of [The GitHub token](tokens.md#the-github-token) |
-| "Token no access" | Both | The host refused the data (HTTP 403). The token lacks a scope, or the GitHub organisation does not allow it | On GitHub, make a token with the scopes of [The GitHub token](tokens.md#the-github-token). On Bitbucket, click the key in the Stream Deck window: the line below **Token** names the missing scope. Make a token with the four scopes of [The Bitbucket token](tokens.md#the-bitbucket-token) |
+| "Token no access" | Both | The host refused the data. The token lacks a scope, or the GitHub organisation does not allow it | On GitHub, make a token with the scopes of [The GitHub token](tokens.md#the-github-token). On Bitbucket, click the key in the Stream Deck window: the line below **Token** names the missing scope. Make a token with the four scopes of [The Bitbucket token](tokens.md#the-bitbucket-token) |
 | "offline 4m" on the bottom line of the PR keys, or a dimmed summary key with a strip that says "offline 4m" | Both | Two updates from the host failed in a row, for example without a network. The time is the age of the data. See [When it updates](how-it-works.md#when-it-updates) | Nothing. The keys keep the last data. The notice goes away with the next answer |
-| "paused to 14:05" on the bottom line of the PR keys, or a dimmed summary key with a pause sign and "until 14:05" | Both | The rate limit of the host. GitHub allows calls again at that time. Bitbucket allows 1,000 calls in an hour, over all your tools. Then the plugin waits for the time in Bitbucket's `Retry-After` header, or 10 minutes without it | Nothing. The keys keep the last data. The plugin tries again at that time |
+| "paused to 14:05" on the bottom line of the PR keys, or a dimmed summary key with a pause sign and "until 14:05" | Both | The rate limit of the host. The time is when the plugin calls the host again. See [When it updates](how-it-works.md#when-it-updates) | Nothing. The keys keep the last data. The plugin tries again at that time |
 | "No data" on the first slot key, with "offline" or "paused to 14:05" | Both | The host has not answered since Stream Deck started | Nothing. The other slots stay free until the first answer |
 | "Loading" with three dots on a summary key | Both | The plugin waits for the first answer | Nothing. The counts show after the first answer |
-| "8h old" on a dimmed Review key | Bitbucket | No review scan was complete for twice the usual interval, for example after the computer slept. See [The review scan](how-it-works.md#the-review-scan) | Nothing. The count is fresh again after the next scan |
+| "8h old" on a dimmed Review key | Bitbucket | The count of the last review scan is old. See [The review scan](how-it-works.md#the-review-scan) | Nothing. The count is fresh again after the next scan |
 
 The token faces show on the first slot key and on the summary keys. The **Account** tab of the settings shows the
 same token problem in the line below the **Token** of that host.
 
 ## A key for all accounts shows a notice
 
-With both accounts set up, a key for all accounts does not wait for a host with a problem. It shows the pull requests
-of the other host, and a notice that names the host with the problem, for example "Bitbucket" and "loading".
+On a key for all accounts, a notice names a host with a problem, for example "Bitbucket" and "token expired".
+[One host has a problem](how-it-works.md#one-host-has-a-problem-or-has-not-answered-yet) tells where the notice
+shows, and has each notice text.
 
-- A summary key shows the notice in a strip at the bottom.
-- A slot group shows the notice on its last key. A token notice there says "press to fix". Press it to open the token
-  page of that host.
-- The notice goes away when the host answers. Then the count changes.
-
-[One host has a problem](how-it-works.md#one-host-has-a-problem-or-has-not-answered-yet) has each notice text and
-the rules.
+- A token notice on the last slot key says "press to fix". Press it to open the token page of that host. Make a new
+  token there, and paste it on the **Account** tab.
+- Any other notice needs nothing from you. It goes away when the host answers.
 
 ## Every slot shows "No PR"
 
@@ -59,10 +56,10 @@ example after you leave it. After you join a workspace, restart Stream Deck.
 The repository asks for more approvals than the pull request has. See
 [The Deploy list](how-it-works.md#the-deploy-list).
 
-## A press on My PRs or Deploy does nothing
+## A press on a summary key does nothing
 
-Some decks have no bundled profile: Mobile, Studio, Stream Deck + XL and Virtual. On these, a press only writes a
-line in the log.
+Some decks have no bundled profile: Mobile, Studio, Stream Deck + XL and Virtual. On these, a press on My PRs,
+Deploy or Review only writes a line in the log.
 
 ## The Jira site and the Jira tick
 
@@ -74,9 +71,9 @@ line in the log.
   type the email of your Atlassian account there. If the token expired, make a new one: see
   [The Jira token](tokens.md#the-jira-token).
 - When Jira fails in another way, the ticks keep the last status for up to 15 minutes.
-- The plugin does not save the Jira site and the email that it found. After a restart, it finds them again only with
-  the host tokens that work. So when the site or the email came from one host, and the token of that host now
-  fails, the tick can go. Make that token work again, or type the site and the email on the **Account** tab.
+- After a restart, the tick can go when the Jira site or the email came from a host whose token now fails. See
+  [What the plugin finds by itself](tokens.md#what-the-plugin-finds-by-itself). Make that token work again, or type
+  the site and the email on the **Account** tab.
 
 The rest of the plugin works as usual without Jira.
 
