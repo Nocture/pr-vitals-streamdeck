@@ -16,7 +16,7 @@ import { DEPLOYABLE_REVIEWS, deployList, orderDeploy } from "./prs/deploy";
 import { FailureClock } from "./prs/failure-clock";
 import { type AccountChoice, hostListOf, type ListState, mergeLists } from "./prs/list-state";
 import { noticeOf } from "./prs/notices";
-import { type AccountView, type PropertyInspectorHost, sendAccount } from "./property-inspector";
+import { type AccountView, type HostAccountView, type PropertyInspectorHost, sendAccount } from "./property-inspector";
 import { bitbucketTokenOf, githubTokenOf, type GlobalSettings, jiraEmailOf, jiraSiteHost, jiraTokenOf } from "./settings";
 import { SettingsStore } from "./settings-store";
 
@@ -135,19 +135,25 @@ export class PrStatus implements PropertyInspectorHost {
     this.account.activate();
   }
 
-  // The settings page shows one account until it gets a part for each host.
   accountView(): AccountView {
-    const github = this.sources.github;
-    const { snapshot } = github;
     return {
-      // The PR search can find a refused token after its check passed, for example when it expires or lacks SSO.
-      token: snapshot.kind === "tokenProblem" ? github.identity.problemOf(snapshot.error) : this.account.tokenOf("github"),
+      hosts: this.hosts.map((source) => this.hostAccountView(source)),
       jira: this.account.jira,
       jiraProjectCount: this.account.jiraProjects?.length ?? null,
-      sources: github.sourceOptions(),
-      updatedMs: snapshot.kind === "ready" ? snapshot.updatedMs : null,
-      pollIntervalMs: github.pollIntervalMs,
       jiraUpdatedMs: this.jiraStatuses.updatedMs,
+    };
+  }
+
+  private hostAccountView(source: HostSource): HostAccountView {
+    const { host, snapshot } = source;
+    return {
+      host,
+      name: HOST_NAMES[host],
+      // The PR search can find a refused token after its check passed, for example when it expires or lacks SSO.
+      token: snapshot.kind === "tokenProblem" ? source.identity.problemOf(snapshot.error) : this.account.tokenOf(host),
+      sources: source.sourceOptions(),
+      updatedMs: snapshot.kind === "ready" ? snapshot.updatedMs : null,
+      pollIntervalMs: source.pollIntervalMs,
     };
   }
 
@@ -155,10 +161,17 @@ export class PrStatus implements PropertyInspectorHost {
     if (this.store.setRepoColor(repo, color)) await warnOnFailure(this.redrawAll(), REDRAW_LABEL);
   }
 
-  async setSourceShown(id: string, isShown: boolean): Promise<void> {
-    const github = this.sources.github;
-    const isKnownSource = github.sourceOptions().some((option) => option.id === id);
-    if (isKnownSource && this.store.setOwnerShown(id, isShown)) github.setSourceChoices(this.store.ownerChoices);
+  async setSourceShown(host: Host, id: string, isShown: boolean): Promise<void> {
+    const source = this.sources[host];
+    const isKnownSource = source.sourceOptions().some((option) => option.id === id);
+    if (!isKnownSource) return;
+    const isSaved = host === "github" ? this.store.setOwnerShown(id, isShown) : this.store.setWorkspaceShown(id, isShown);
+    if (isSaved) source.setSourceChoices(this.sourceChoicesOf(host));
+  }
+
+  // GitHub calls a source an owner, and Bitbucket calls it a workspace.
+  private sourceChoicesOf(host: Host): Record<string, boolean> {
+    return host === "github" ? this.store.ownerChoices : this.store.workspaceChoices;
   }
 
   ticketOf(pr: PullRequest): string | null {
@@ -259,10 +272,9 @@ export class PrStatus implements PropertyInspectorHost {
   private settingsChanged(): void {
     const { settings } = this.store;
     const tokens: Record<Host, string | null> = { github: githubTokenOf(settings), bitbucket: bitbucketTokenOf(settings) };
-    const choices: Record<Host, Record<string, boolean>> = { github: this.store.ownerChoices, bitbucket: this.store.workspaceChoices };
     for (const source of this.hosts) {
       source.setToken(tokens[source.host]);
-      source.setSourceChoices(choices[source.host]);
+      source.setSourceChoices(this.sourceChoicesOf(source.host));
     }
     this.account.configure({
       tokens,

@@ -3,27 +3,33 @@ import type { JiraState, TokenState } from "./account";
 import { BUILD_LABEL } from "./build";
 import { guideFaces } from "./face/guide-faces";
 import { DEFAULT_SUMMARY_STYLES } from "./face/summary/index";
-import { TOKEN_PAGE_URL } from "./github/token-pages";
-import type { PrSourceOption } from "./hosts/host-source";
+import type { PrSourceOption, TokenFace } from "./hosts/host-source";
 import type { AccountChoice } from "./prs/list-state";
-import type { Host } from "./prs/pull-request";
+import { type Host, HOSTS } from "./prs/pull-request";
 
 export type PropertyInspectorRequest =
-  | { event: "openTokenPage" }
+  | { event: "openTokenPage"; host: Host }
   | { event: "getBuild" }
   | { event: "getAccount" }
   | { event: "getGuideFaces" }
   | { event: "setRepoColor"; repo: string; color: string }
-  | { event: "setSourceShown"; id: string; isShown: boolean };
+  | { event: "setSourceShown"; host: Host; id: string; isShown: boolean };
 
-/** What the account part of every settings page shows. The plugin sends it on request and after each change. */
-export type AccountView = {
+/** The part of one host on the Account tab, the footer and Show PRs from. */
+export type HostAccountView = {
+  host: Host;
+  name: string;
   token: TokenState;
-  jira: JiraState;
-  jiraProjectCount: number | null;
   sources: PrSourceOption[];
   updatedMs: number | null;
   pollIntervalMs: number;
+};
+
+/** What the account part of every settings page shows. The plugin sends it on request and after each change. */
+export type AccountView = {
+  hosts: HostAccountView[];
+  jira: JiraState;
+  jiraProjectCount: number | null;
   jiraUpdatedMs: number | null;
 };
 
@@ -32,30 +38,36 @@ export interface PropertyInspectorHost {
   activateAccount(): void;
   accountView(): AccountView;
   setRepoColor(repo: string, color: string): Promise<void>;
-  setSourceShown(id: string, isShown: boolean): Promise<void>;
+  setSourceShown(host: Host, id: string, isShown: boolean): Promise<void>;
+  tokenPageOf(host: Host | null, face: TokenFace): string;
   capFor(choice: AccountChoice): Host | null;
 }
 
-export async function answerPropertyInspector(request: PropertyInspectorRequest, host: PropertyInspectorHost): Promise<void> {
+// The page is plain JavaScript, so a request can name any host.
+function isHost(value: unknown): value is Host {
+  return (HOSTS as readonly unknown[]).includes(value);
+}
+
+export async function answerPropertyInspector(request: PropertyInspectorRequest, status: PropertyInspectorHost): Promise<void> {
   switch (request.event) {
     case "getBuild":
       await streamDeck.ui.sendToPropertyInspector({ event: "build", label: BUILD_LABEL });
       break;
     case "openTokenPage":
-      await streamDeck.system.openUrl(TOKEN_PAGE_URL);
+      if (isHost(request.host)) await streamDeck.system.openUrl(status.tokenPageOf(request.host, "missing"));
       break;
     case "getAccount":
-      host.activateAccount();
-      await sendAccount(host.accountView());
+      status.activateAccount();
+      await sendAccount(status.accountView());
       break;
     case "getGuideFaces":
-      await streamDeck.ui.sendToPropertyInspector({ event: "guideFaces", faces: guideFaces(host.capFor("all")), defaultStyles: DEFAULT_SUMMARY_STYLES });
+      await streamDeck.ui.sendToPropertyInspector({ event: "guideFaces", faces: guideFaces(status.capFor("all")), defaultStyles: DEFAULT_SUMMARY_STYLES });
       break;
     case "setRepoColor":
-      await host.setRepoColor(request.repo, request.color);
+      await status.setRepoColor(request.repo, request.color);
       break;
     case "setSourceShown":
-      await host.setSourceShown(request.id, request.isShown);
+      if (isHost(request.host)) await status.setSourceShown(request.host, request.id, request.isShown);
       break;
   }
 }

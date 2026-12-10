@@ -38,6 +38,7 @@ const BITBUCKET_TOKEN = "ATATT_secret";
 const BOTH_TOKENS = { githubToken: TOKEN, bitbucketToken: BITBUCKET_TOKEN };
 const BITBUCKET_API_HOST = "api.bitbucket.org";
 const BITBUCKET_DASHBOARD_URL = "https://bitbucket.org/dashboard/pullrequests";
+const BITBUCKET_LIST_PATH = /^\/2\.0\/workspaces\/([^/]+)\/pullrequests\//;
 const GITHUB_REPOS_URL = "https://api.github.com/repos/";
 const JIRA_SITES = { "acme.atlassian.net": "cloud-1" };
 const RETRY_AFTER_SECONDS = 600;
@@ -187,29 +188,52 @@ test("a failed settings write is logged without the token and does not stop the 
   expect(view.redraw).toHaveBeenCalledTimes(1);
 });
 
+test("the account view has a part for each host in order, and a host without a token has no sources", async () => {
+  const status = await startStatus({ githubToken: TOKEN });
+  const { hosts } = status.accountView();
+  expect(hosts.map(({ host, name }) => [host, name])).toEqual([
+    ["github", "GitHub"],
+    ["bitbucket", "Bitbucket"],
+  ]);
+  expect(hosts[1]).toMatchObject({ token: { kind: "noToken" }, sources: [], updatedMs: null });
+});
+
 test("the settings page can hide an owner, which is saved and leaves the search", async () => {
   const status = await startStatus({ githubToken: TOKEN, ownerChoices: { Old: true } });
-  expect(status.accountView().sources.map(({ label }) => label)).toEqual(["Nocture (your own repos)", "acme", "Old"]);
+  expect(status.accountView().hosts[0].sources.map(({ label }) => label)).toEqual(["Nocture (your own repos)", "acme", "Old"]);
   setGlobalSettings.mockClear();
-  await status.setSourceShown("acme", false);
+  await status.setSourceShown("github", "acme", false);
   await vi.advanceTimersByTimeAsync(0);
   expect(savedSettings()).toMatchObject({ ownerChoices: { Old: true, acme: false } });
   const { search } = JSON.parse(String(searchFetch.mock.lastCall?.[1].body)).variables;
   expect(search).toBe(`${MY_PRS_SEARCH} -user:Nocture -user:acme`);
 });
 
+test("the settings page can hide a Bitbucket workspace, which is saved and leaves the list calls", async () => {
+  const bitbucket = vi.fn(bitbucketAnswers([]));
+  stubHosts(githubAnswers([]), bitbucket, { workspaces: ["acme", "billing"] });
+  const status = await startWith(BOTH_TOKENS);
+  setGlobalSettings.mockClear();
+  bitbucket.mockClear();
+  await status.setSourceShown("bitbucket", "billing", false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(savedSettings()).toMatchObject({ workspaceChoices: { billing: false } });
+  const listedWorkspaces = bitbucket.mock.calls.map(([url]) => BITBUCKET_LIST_PATH.exec(new URL(url).pathname)?.[1]).filter((workspace) => workspace !== undefined);
+  expect(listedWorkspaces).toEqual(["acme"]);
+});
+
 test("the account shows a token that the PR search refused after the token check passed", async () => {
   const status = await startStatus({ githubToken: TOKEN });
-  expect(status.accountView().token.kind).toBe("connected");
+  expect(status.accountView().hosts[0].token.kind).toBe("connected");
   searchFetch.mockResolvedValue(json(401, { message: "Bad credentials" }));
   await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
-  expect(status.accountView().token).toEqual({ kind: "refused", message: "GitHub refused the token." });
+  expect(status.accountView().hosts[0].token).toEqual({ kind: "refused", message: "GitHub refused the token." });
 });
 
 test("an owner choice for an unknown owner writes nothing", async () => {
   const status = await startStatus({ githubToken: TOKEN });
   setGlobalSettings.mockClear();
-  await status.setSourceShown("stranger", true);
+  await status.setSourceShown("github", "stranger", true);
   expect(setGlobalSettings).not.toHaveBeenCalled();
 });
 
