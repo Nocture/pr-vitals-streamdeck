@@ -12,7 +12,7 @@ import { ownerSearch, reviewSearch } from "../github/owners";
 import type { Viewer } from "../github/types";
 import { messageOf, REDRAW_LABEL } from "../log";
 import { sortMyPrs } from "../prs/derive";
-import { type PollIssue, type PrSnapshot, type ReviewSnapshot, withOfflineIssue } from "./host-source";
+import { type PrSnapshot, type ReviewSnapshot, withIssue, withOfflineIssue } from "./host-source";
 
 export const POLL_INTERVAL_MS = 60_000;
 const SERVER_FAILURE_ATTEMPTS = 2;
@@ -20,10 +20,6 @@ const MS_PER_SECOND = 1000;
 const OFFLINE_AFTER_MS = 2 * POLL_INTERVAL_MS;
 const POLL_LABEL = "GitHub poll";
 const REVIEW_SEARCH_LABEL = "GitHub review search";
-
-function withIssue(snapshot: PrSnapshot, issue: PollIssue): PrSnapshot {
-  return snapshot.kind === "waiting" || snapshot.kind === "ready" ? { ...snapshot, issue } : snapshot;
-}
 
 // Why a failure on GitHub's side is tried again: see "When it updates" in docs/how-it-works.md.
 async function callGitHub<T>(label: string, call: () => Promise<T>): Promise<T> {

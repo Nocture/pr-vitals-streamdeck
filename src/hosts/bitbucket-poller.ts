@@ -1,27 +1,22 @@
 import streamDeck from "@elgato/streamdeck";
 import { BitbucketForbiddenError, BitbucketRateLimitError, BitbucketRequestError, BitbucketUnauthorizedError } from "../bitbucket/errors";
-import { callBitbucket } from "../bitbucket/http";
+import { callBitbucket, HTTP_NOT_FOUND } from "../bitbucket/http";
 import { MergeabilityCache } from "../bitbucket/mergeability-cache";
 import { fetchMyPullRequests } from "../bitbucket/pull-requests";
 import { fetchViewer, type Viewer } from "../bitbucket/viewer";
 import { shownWorkspaces } from "../bitbucket/workspaces";
 import { messageOf, REDRAW_LABEL } from "../log";
 import { sortMyPrs } from "../prs/derive";
-import { type PollIssue, type PrSnapshot, withOfflineIssue } from "./host-source";
+import { type PrSnapshot, withIssue, withOfflineIssue } from "./host-source";
 
 export const POLL_INTERVAL_MS = 60_000;
 const CALL_BUDGET_PER_HOUR = 600;
-const HTTP_NOT_FOUND = 404;
 const TICKS_PER_HOUR = 3_600_000 / POLL_INTERVAL_MS;
 const OLD_AFTER_INTERVALS = 2;
 
 /** How many 60 s ticks one poll takes, so that the polls of an hour stay inside CALL_BUDGET_PER_HOUR. */
 export function ticksPerPoll(callsPerPoll: number): number {
   return Math.max(1, Math.ceil((callsPerPoll * TICKS_PER_HOUR) / CALL_BUDGET_PER_HOUR));
-}
-
-function withIssue(snapshot: PrSnapshot, issue: PollIssue): PrSnapshot {
-  return snapshot.kind === "waiting" || snapshot.kind === "ready" ? { ...snapshot, issue } : snapshot;
 }
 
 /**

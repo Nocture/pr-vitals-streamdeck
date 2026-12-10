@@ -1,6 +1,6 @@
 import type { PullRequest } from "../prs/pull-request";
 import { BitbucketRateLimitError, BitbucketRequestError } from "./errors";
-import { bitbucketGet, bitbucketGetNext, callBitbucket } from "./http";
+import { bitbucketGet, bitbucketGetNext, callBitbucket, HTTP_NOT_FOUND } from "./http";
 import type { MergeabilityCache } from "./mergeability-cache";
 import {
   type ListedPullRequest,
@@ -34,7 +34,6 @@ const LIST_QUERY = { state: "OPEN", pagelen: "50", sort: "-created_on", fields: 
 const REVIEW_LIST_FIELDS = [...LIST_FIELDS, "values.participants.user.uuid"].join(",");
 const REPOSITORIES_QUERY = { pagelen: "100", fields: "next,values.slug" };
 const BUILDS_QUERY = { pagelen: "100", fields: "values.state" };
-const HTTP_NOT_FOUND = 404;
 
 // totalCount: the sum of the workspaces' sizes. callCount: the calls to Bitbucket that the read made.
 export type MyPullRequests = { prs: PullRequest[]; totalCount: number; callCount: number };

@@ -33,6 +33,11 @@ export function withOfflineIssue<T extends { issue: unknown; updatedMs?: number 
   return isNoticeDue ? { ...snapshot, issue: { kind: "offline" } } : snapshot;
 }
 
+/** The snapshot with the issue. A snapshot with a token problem or without a token has no issue. */
+export function withIssue(snapshot: PrSnapshot, issue: PollIssue): PrSnapshot {
+  return snapshot.kind === "waiting" || snapshot.kind === "ready" ? { ...snapshot, issue } : snapshot;
+}
+
 /** One host of pull requests: its poller, its default branches and its pages. Polls only while it is visible. */
 export interface HostSource {
   readonly host: Host;

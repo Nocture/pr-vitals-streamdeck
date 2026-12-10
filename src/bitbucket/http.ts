@@ -14,6 +14,7 @@ const UNEXPECTED_RESPONSE = "Unexpected Bitbucket response";
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
+export const HTTP_NOT_FOUND = 404;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
 const SERVER_FAILURE_ATTEMPTS = 2;
