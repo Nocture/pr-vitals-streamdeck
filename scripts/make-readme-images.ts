@@ -149,7 +149,7 @@ type Deck = { columns: number; rows: number };
 
 const MK2: Deck = { columns: 5, rows: 3 };
 const NEO: Deck = { columns: 4, rows: 2 };
-// The labels of the Back key in the PR Vitals and PR Deploy profiles.
+// The labels of the Back key in the list profiles of My PRs and Deploy.
 const MY_PRS_BACK = "my PRs";
 const DEPLOY_BACK = "deploy";
 
@@ -684,7 +684,7 @@ function accountsImage(): string {
 
 type CaptionedDeck = { heading: string; keys: string[]; caption: string };
 
-// The PR Deploy profile on a Stream Deck Neo: with approved PRs, and with none.
+// The list profile of Deploy on a Stream Deck Neo: with approved PRs, and with none.
 function deployKeysImage(): string {
   const nothingApproved = [renderBack(DEPLOY_BACK), renderNothingApproved()];
   const freeSlots = NEO.columns * NEO.rows - nothingApproved.length;
@@ -824,8 +824,8 @@ type AnimationFrame = Map<string, string>;
 
 const TOUR_HEADINGS: Record<TourView, string> = {
   profile: "Your own profile",
-  mine: "The PR Vitals profile",
-  deploy: "The PR Deploy profile",
+  mine: "The PR Vitals - My PRs profile",
+  deploy: "The PR Vitals - Deploy profile",
 };
 const BACK_KEY = 0;
 // The key of the second pull request of the board. That pull request has a ticket.
