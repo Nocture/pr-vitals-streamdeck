@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from "vitest";
-import type { KeyDownEvent, KeyUpEvent, SendToPluginEvent, WillDisappearEvent } from "@elgato/streamdeck";
+import type { DidReceiveSettingsEvent, KeyDownEvent, KeyUpEvent, SendToPluginEvent, WillDisappearEvent } from "@elgato/streamdeck";
 import { bitbucketPullRequest, hostsFetch, isRepositoryUrl, listBody, type OtherFetch, repositoryBody } from "../bitbucket/test-support";
 import { TOKEN_PAGE_URL as BITBUCKET_TOKEN_PAGE_URL } from "../bitbucket/token-pages";
 import { BUILD_LABEL } from "../build";
@@ -7,6 +7,7 @@ import { SVG_DATA_PREFIX } from "../face/svg";
 import { FRAME_MS } from "../frame-timer";
 import { MORE_PRS_URL } from "../github/pages";
 import { SSO_PAGE_URL, TOKEN_PAGE_URL } from "../github/token-pages";
+import { POLL_INTERVAL_MS as BITBUCKET_POLL_INTERVAL_MS } from "../hosts/bitbucket-poller";
 import { POLL_INTERVAL_MS } from "../hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
 import { TOKENS_DOC_URL } from "../product";
@@ -67,21 +68,22 @@ let pullRequests: object[];
 let fetchSpy: Mock<SearchFetch>;
 let bitbucketPrs: PullRequest[];
 let bitbucketSpy: Mock<OtherFetch>;
+let status: PrStatus;
 let slot: PrSlotAction;
 
 // Resolves when the plugin has read the global settings.
 function startPlugin(): Promise<void> {
-  const status = new PrStatus();
+  status = new PrStatus();
   slot = new PrSlotAction(status);
   return status.start();
 }
 
-function at(row: number, column: number): KeyPosition {
-  return { deviceId: "deck-1", row, column };
+function at(row: number, column: number, deviceId = "deck-1"): KeyPosition {
+  return { deviceId, row, column };
 }
 
-function appear(position: KeyPosition | null, name: string): FakeKey {
-  const key = createKey(position, name);
+function appear(position: KeyPosition | null, name: string, settings: KeySettings = {}): FakeKey {
+  const key = createKey(position, name, { settings });
   stage.keys = [...stage.keys, key];
   sendWillAppear(slot, key);
   return key;
@@ -383,6 +385,120 @@ describe("both hosts", () => {
     expect(shown(last)).toEqual(["+3", "more PRs"]);
     await press(last);
     expect(openUrl.mock.calls).toEqual([[MORE_PRS_URL], [BITBUCKET_DASHBOARD_URL]]);
+  });
+});
+
+describe("an account per slot", () => {
+  const GITHUB: KeySettings = { account: "github" };
+  const BITBUCKET: KeySettings = { account: "bitbucket" };
+  const FOLLOW: KeySettings = { account: "follow" };
+
+  beforeEach(() => {
+    stage.globalSettings = BOTH_SETTINGS;
+  });
+
+  test("two GitHub slots and two Bitbucket slots on one page each start with the first pull request of their host", async () => {
+    pullRequests = [second, newest];
+    await startPlugin();
+    const keys = [
+      appear(at(0, 0), "bitbucket-first", BITBUCKET),
+      appear(at(0, 1), "github-first", GITHUB),
+      appear(at(0, 2), "bitbucket-next", BITBUCKET),
+      appear(at(0, 3), "github-next", GITHUB),
+    ];
+    await settle();
+    expect(keys.map((key) => shown(key)[0])).toEqual(["XYZ-77", "ABC-20415", "No PR", "XYZ-417"]);
+  });
+
+  test("follow slots on a deck without a saved choice show all accounts", async () => {
+    await startPlugin();
+    const keys = [appear(at(0, 0), "first", FOLLOW), appear(at(0, 1), "next", FOLLOW)];
+    await settle();
+    expect(keys.map((key) => shown(key)[0])).toEqual(["ABC-20415", "XYZ-77"]);
+  });
+
+  test("a GitHub choice saved for deck 1 turns its follow slots to GitHub, and the follow slots of deck 2 still show all accounts", async () => {
+    await startPlugin();
+    const deckOne = [appear(at(0, 0), "deck-1-first", FOLLOW), appear(at(0, 1), "deck-1-next", FOLLOW)];
+    const deckTwo = [appear(at(0, 0, "deck-2"), "deck-2-first", FOLLOW), appear(at(0, 1, "deck-2"), "deck-2-next", FOLLOW)];
+    await settle();
+    status.rememberOpened("deck-1", "mine", "github");
+    await settle();
+    expect(deckOne.map((key) => shown(key)[0])).toEqual(["ABC-20415", "No PR"]);
+    expect(deckTwo.map((key) => shown(key)[0])).toEqual(["ABC-20415", "XYZ-77"]);
+  });
+
+  test("after a restart, follow slots show the choice that their deck saved, with no press", async () => {
+    stage.globalSettings = { ...BOTH_SETTINGS, openedAccounts: { "deck-1": { mine: "bitbucket" } } };
+    await startPlugin();
+    const keys = [appear(at(0, 0), "first", FOLLOW), appear(at(0, 1), "next", FOLLOW)];
+    await settle();
+    expect(keys.map((key) => shown(key)[0])).toEqual(["XYZ-77", "No PR"]);
+  });
+
+  test("with an expired Bitbucket token, the last key of the all-accounts group names it, and the GitHub group has no notice key", async () => {
+    bitbucketSpy.mockImplementation(async () => json(401, { type: "error", error: { message: "Token is invalid" } }));
+    await startPlugin();
+    const all = [appear(at(0, 0), "all-first"), appear(at(0, 1), "all-next"), appear(at(0, 2), "all-last")];
+    const github = [appear(at(1, 0), "github-first", GITHUB), appear(at(1, 1), "github-last", GITHUB)];
+    await settle();
+    expect(all.map((key) => shown(key)[0])).toEqual(["ABC-20415", "No PR", "Bitbucket"]);
+    expect(shown(all[2])).toEqual(["Bitbucket", "token expired", "press to fix"]);
+    expect(github.map((key) => shown(key)[0])).toEqual(["ABC-20415", "No PR"]);
+  });
+
+  test("Bitbucket slots whose token was removed ask for one on the first key of their group and call no Bitbucket API", async () => {
+    await startPlugin();
+    const first = appear(at(0, 0), "first", BITBUCKET);
+    const next = appear(at(0, 1), "next", BITBUCKET);
+    await settle();
+    const [listener] = onDidReceiveGlobalSettings.mock.lastCall ?? [];
+    listener({ settings: SETTINGS });
+    bitbucketSpy.mockClear();
+    await vi.advanceTimersByTimeAsync(BITBUCKET_POLL_INTERVAL_MS);
+    expect(shown(first)).toEqual(["Add Bitbucket", "token", "press to fix"]);
+    expect(shown(next)).toEqual(["No PR"]);
+    expect(bitbucketSpy).not.toHaveBeenCalled();
+  });
+
+  test("a settings change moves a slot to the group of its new account in the same redraw", async () => {
+    await startPlugin();
+    const keys = [appear(at(0, 0), "first"), appear(at(0, 1), "next"), appear(at(0, 2), "last")];
+    await settle();
+    const settingsEvent = { action: keys[0], payload: { settings: BITBUCKET } };
+    slot.onDidReceiveSettings(settingsEvent as unknown as DidReceiveSettingsEvent<KeySettings>);
+    await settle();
+    expect(keys.map((key) => shown(key)[0])).toEqual(["XYZ-77", "ABC-20415", "XYZ-77"]);
+  });
+
+  test("the count key of a GitHub group names GitHub, and a press opens only the GitHub pull requests", async () => {
+    pullRequests = [oldest, second, newest];
+    await startPlugin();
+    appear(at(0, 0), "first", GITHUB);
+    const last = appear(at(0, 1), "last", GITHUB);
+    await settle();
+    expect(shown(last)).toEqual(["+2", "more PRs", "on GitHub"]);
+    await press(last);
+    expect(openUrl).toHaveBeenCalledExactlyOnceWith(MORE_PRS_URL);
+  });
+
+  test("the shown choices are the accounts that the visible slots show, each once", async () => {
+    stage.globalSettings = { ...BOTH_SETTINGS, openedAccounts: { "deck-1": { mine: "bitbucket" } } };
+    await startPlugin();
+    appear(at(0, 0), "github", GITHUB);
+    appear(at(0, 1), "follow", FOLLOW);
+    appear(at(0, 2), "github-again", GITHUB);
+    appear(at(0, 3), "all");
+    expect(slot.shownChoices()).toEqual(["github", "bitbucket", "all"]);
+  });
+
+  test("the account of a deck is the choice of its follow slots, and null on a deck without a follow slot", async () => {
+    stage.globalSettings = { ...BOTH_SETTINGS, openedAccounts: { "deck-1": { mine: "bitbucket" } } };
+    await startPlugin();
+    appear(at(0, 0), "deck-1-github", GITHUB);
+    appear(at(0, 1), "deck-1-follow", FOLLOW);
+    appear(at(0, 0, "deck-2"), "deck-2-github", GITHUB);
+    expect(["deck-1", "deck-2", "deck-3"].map((deviceId) => slot.accountOn(deviceId))).toEqual(["bitbucket", null, null]);
   });
 });
 

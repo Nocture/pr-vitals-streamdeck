@@ -1,5 +1,5 @@
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
-import type { KeyAction, KeyUpEvent, SendToPluginEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
+import type { DidReceiveSettingsEvent, KeyAction, KeyUpEvent, SendToPluginEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
 import { KeyPainter } from "../face/key-painter";
 import {
   renderEmptySlot,
@@ -23,7 +23,7 @@ import { answerPropertyInspector, type PropertyInspectorRequest } from "../prope
 import { type AccountChoice, hasNoData, type HostNotice, type ListState } from "../prs/list-state";
 import { noticeText } from "../prs/notices";
 import { orderSlotKeys, type SlotContent, type SlotKey, slotContents } from "../prs/slots";
-import type { KeySettings } from "../settings";
+import { type KeyAccount, keyAccountOf, type KeySettings } from "../settings";
 
 export const JIRA_WINDOW_MS = 3_000;
 const SECOND_MS = 1_000;
@@ -34,7 +34,7 @@ type SlotFace =
   | { kind: "nothingToReview" }
   | { kind: "token"; host: Host | null; face: TokenFace }
   | { kind: "noData"; notice: HostNotice };
-type Slot = { key: KeyAction<KeySettings>; face: SlotFace };
+type Slot = { key: KeyAction<KeySettings>; choice: AccountChoice; face: SlotFace };
 type JiraWindow = { pr: PullRequest; secondsLeft: number; ticker: ReturnType<typeof setInterval> };
 
 const EMPTY: SlotFace = { kind: "empty" };
@@ -45,13 +45,14 @@ const EMPTY_LIST_FACES: Record<ListKind, SlotFace> = {
 };
 
 /**
- * A key that fills itself with one pull request of a list. The slot keys of an action show the list in key order.
- * A press opens the pull request and opens the Jira window of the key: for JIRA_WINDOW_MS the key counts down,
- * and a second press opens the Jira ticket of that pull request.
+ * A key that fills itself with one pull request of a list. The slot keys of an action that show the same account
+ * form a group, and each group shows its list in key order. A press opens the pull request and opens the Jira window
+ * of the key: for JIRA_WINDOW_MS the key counts down, and a second press opens the Jira ticket of that pull request.
  */
 export abstract class SlotAction extends SingletonAction<KeySettings> implements StatusView {
   protected abstract readonly list: ListKind;
-  private readonly choice: AccountChoice = "all";
+  // The settings of each visible key, by key id, from its events.
+  private readonly keySettings = new Map<string, KeySettings>();
   private readonly painter = new KeyPainter();
   private readonly jiraWindows = new Map<string, JiraWindow>();
 
@@ -62,11 +63,18 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
 
   override onWillAppear(ev: WillAppearEvent<KeySettings>): void {
     this.painter.forget(ev.action.id);
+    this.keySettings.set(ev.action.id, ev.payload.settings);
+    this.status.keysChanged();
+  }
+
+  override onDidReceiveSettings(ev: DidReceiveSettingsEvent<KeySettings>): void {
+    this.keySettings.set(ev.action.id, ev.payload.settings);
     this.status.keysChanged();
   }
 
   override onWillDisappear(ev: WillDisappearEvent<KeySettings>): void {
     this.closeJiraWindow(ev.action.id);
+    this.keySettings.delete(ev.action.id);
     this.status.keysChanged();
   }
 
@@ -80,11 +88,17 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
   }
 
   shownChoices(): AccountChoice[] {
-    return this.slotKeys().length > 0 ? [this.choice] : [];
+    return [...new Set(this.slotKeys().map((key) => this.choiceOf(key)))];
   }
 
   hasKeysOn(deviceId: string): boolean {
     return this.slotKeys().some((key) => key.device.id === deviceId);
+  }
+
+  /** The choice of the follow keys of this list on the deck, or null when the deck has no follow key of this list. */
+  accountOn(deviceId: string): AccountChoice | null {
+    const hasFollowKey = this.slotKeys().some((key) => key.device.id === deviceId && this.accountOf(key) === "follow");
+    return hasFollowKey ? this.status.accountFor("follow", deviceId, this.list) : null;
   }
 
   isAnimating(): boolean {
@@ -93,10 +107,10 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
 
   // A key in its Jira window keeps its Jira face.
   async redraw(): Promise<void> {
-    for (const { key, face } of this.slots()) {
-      const jiraWindow = this.jiraWindows.get(key.id);
-      const svg = jiraWindow === undefined ? this.render(face) : this.renderJiraWindowOf(jiraWindow);
-      await warnOnFailure(this.painter.paint(key, keyImage(svg)), `Painting key ${key.id}`);
+    for (const slot of this.slots()) {
+      const jiraWindow = this.jiraWindows.get(slot.key.id);
+      const svg = jiraWindow === undefined ? this.render(slot) : this.renderJiraWindowOf(jiraWindow);
+      await warnOnFailure(this.painter.paint(slot.key, keyImage(svg)), `Painting key ${slot.key.id}`);
     }
   }
 
@@ -108,10 +122,10 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
       const jiraUrl = this.status.jiraUrlOf(jiraWindow.pr);
       return jiraUrl === null ? [] : [jiraUrl];
     }
-    const face = this.faceOf(keyId);
-    if (face === undefined) return [];
-    if (face.kind === "pr") this.openJiraWindow(keyId, face.pr);
-    return this.urlsOf(face);
+    const slot = this.slots().find(({ key }) => key.id === keyId);
+    if (slot === undefined) return [];
+    if (slot.face.kind === "pr") this.openJiraWindow(keyId, slot.face.pr);
+    return this.urlsOf(slot);
   }
 
   private openJiraWindow(keyId: string, pr: PullRequest): void {
@@ -132,14 +146,14 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     this.jiraWindows.delete(keyId);
   }
 
-  private urlsOf(face: SlotFace): string[] {
+  private urlsOf({ choice, face }: Slot): string[] {
     switch (face.kind) {
       case "pr":
         return [face.pr.url];
       case "overflow":
       case "nothingApproved":
       case "nothingToReview":
-        return this.status.listUrls(this.list, this.choice);
+        return this.status.listUrls(this.list, choice);
       case "token":
         return [this.status.tokenPageOf(face.host, face.face)];
       case "notice":
@@ -159,12 +173,12 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     return this.status.jiraUrlOf(pr) === null ? "noSite" : "ticket";
   }
 
-  private render(face: SlotFace): string {
+  private render({ choice, face }: Slot): string {
     switch (face.kind) {
       case "pr":
         return renderPrKey(this.status.viewOf(face.pr), this.status.frame);
       case "overflow": {
-        const cap = this.status.capFor(this.choice);
+        const cap = this.status.capFor(choice);
         return renderOverflow(face.count, cap === null ? null : HOST_NAMES[cap]);
       }
       case "nothingApproved":
@@ -184,14 +198,22 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     }
   }
 
-  private faceOf(keyId: string): SlotFace | undefined {
-    return this.slots().find(({ key }) => key.id === keyId)?.face;
+  private accountOf(key: KeyAction<KeySettings>): KeyAccount {
+    return keyAccountOf(this.keySettings.get(key.id));
   }
 
+  // A follow key takes the choice that the deck saved last, so a saved choice moves it on the next redraw.
+  private choiceOf(key: KeyAction<KeySettings>): AccountChoice {
+    return this.status.accountFor(this.accountOf(key), key.device.id, this.list);
+  }
+
+  // Each group keeps the key order, and fills its keys from the start of the list of its choice.
   private slots(): Slot[] {
-    const keys = this.slotKeys();
-    const faces = this.facesFor(keys.length);
-    return keys.map((key, index) => ({ key, face: faces[index] }));
+    const groups = Map.groupBy(this.slotKeys(), (key) => this.choiceOf(key));
+    return [...groups].flatMap(([choice, keys]) => {
+      const faces = this.groupFaces(choice, keys.length);
+      return keys.map((key, index) => ({ key, choice, face: faces[index] }));
+    });
   }
 
   // A key in a multi-action has no coordinates. It takes no slot and shifts no other key.
@@ -205,8 +227,8 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     return orderSlotKeys(keys).map(({ key }) => key);
   }
 
-  private facesFor(slotCount: number): SlotFace[] {
-    const state = this.status.listState(this.list, this.choice);
+  private groupFaces(choice: AccountChoice, slotCount: number): SlotFace[] {
+    const state = this.status.listState(this.list, choice);
     switch (state.kind) {
       case "token":
         return firstSlotFaces(slotCount, { kind: "token", host: state.host, face: state.face });
