@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { githubTokenOf, jiraSiteHost, validOwnerChoices, validRepoColors } from "./settings";
+import { bitbucketTokenOf, githubTokenOf, jiraSiteHost, validOwnerChoices, validRepoColors, validWorkspaceChoices } from "./settings";
 
 vi.mock("@elgato/streamdeck", async () => (await import("./test-support")).streamDeckMock);
 
@@ -9,6 +9,11 @@ test("a token of spaces counts as no token", () => {
 
 test("removes whitespace and control characters from the token", () => {
   expect(githubTokenOf({ githubToken: " ghp_ab\u0000c\r\nd\te\u007f " })).toBe("ghp_abcde");
+});
+
+test("removes whitespace and control characters from the Bitbucket token", () => {
+  expect(bitbucketTokenOf({ bitbucketToken: " ATATT_ab\u0000c\r\nd\te\u007f " })).toBe("ATATT_abcde");
+  expect(bitbucketTokenOf({ bitbucketToken: "   " })).toBeNull();
 });
 
 test("ignores saved colours that are not #rrggbb", () => {
@@ -21,6 +26,12 @@ test("keeps only boolean choices for GitHub logins", () => {
   const choices = validOwnerChoices(JSON.parse('{"Acme": false, "octo-1": true, "bad name": true, "constructor": "yes", "__proto__": true}'));
   expect({ ...choices }).toEqual({ Acme: false, "octo-1": true });
   expect({ ...validOwnerChoices("nope") }).toEqual({});
+});
+
+test("keeps only boolean choices for workspace slugs", () => {
+  const choices = validWorkspaceChoices(JSON.parse('{"acme": false, "team_1": true, "octo-1": true, "bad name": true, "constructor": "yes", "__proto__": true}'));
+  expect({ ...choices }).toEqual({ acme: false, team_1: true, "octo-1": true });
+  expect({ ...validWorkspaceChoices("nope") }).toEqual({});
 });
 
 describe("jiraSiteHost", () => {

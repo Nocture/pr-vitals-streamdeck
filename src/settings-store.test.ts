@@ -37,6 +37,15 @@ describe("after the first load", () => {
     expect(savedSettings()).toMatchObject({ jiraSite: "x", repoColors: { "mobile-app": "#fb923c" } });
   });
 
+  test("a settings write that drops the workspace choices gets them back", () => {
+    store.setWorkspaceShown("acme", false);
+    setGlobalSettings.mockClear();
+    receive({ githubToken: TOKEN, repoColors: { "mobile-app": "#fb923c", webshop: "#a3e635" } });
+    expect(setGlobalSettings).toHaveBeenCalledOnce();
+    expect(savedSettings()).toMatchObject({ workspaceChoices: { acme: false } });
+    expect(store.workspaceChoices).toEqual({ acme: false });
+  });
+
   test("a settings event with the same owned fields in another key order writes nothing", () => {
     receive({ githubToken: TOKEN, repoColors: { webshop: "#a3e635", "mobile-app": "#fb923c" }, ownerChoices: {} });
     expect(setGlobalSettings).not.toHaveBeenCalled();
@@ -61,6 +70,7 @@ describe("after the first load", () => {
 test("nothing is written before the settings load", () => {
   expect(store.setRepoColor("billing", "#38bdf8")).toBe(false);
   expect(store.setOwnerShown("Nocture", true)).toBe(false);
+  expect(store.setWorkspaceShown("acme", true)).toBe(false);
   expect(setGlobalSettings).not.toHaveBeenCalled();
 });
 

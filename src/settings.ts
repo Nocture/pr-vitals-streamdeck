@@ -6,11 +6,13 @@ export type KeySettings = Record<string, never>;
 // The user types jiraSite and jiraEmail only when the plugin cannot find them. See Account.
 export type GlobalSettings = {
   githubToken?: string;
+  bitbucketToken?: string;
   jiraSite?: string;
   jiraEmail?: string;
   jiraToken?: string;
   repoColors?: Record<string, string>;
   ownerChoices?: Record<string, boolean>;
+  workspaceChoices?: Record<string, boolean>;
   mineStyle?: string;
   deployStyle?: string;
   reviewStyle?: string;
@@ -21,7 +23,7 @@ export const REPO_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 const DEFAULT_SCHEME = "https://";
 const SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
 const WEB_PROTOCOLS = ["http:", "https:"];
-// A GitHub or Jira token holds none of these. Node's fetch puts a header value with a control character,
+// A GitHub, Bitbucket or Jira token holds none of these. Node's fetch puts a header value with a control character,
 // so the whole token, in its error message.
 const WHITESPACE_AND_CONTROL_CHARACTERS = /[\s\p{Cc}]/gu;
 
@@ -54,12 +56,27 @@ export function validOwnerChoices(value: unknown): Record<string, boolean> {
   return choices;
 }
 
+const WORKSPACE_SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+export function validWorkspaceChoices(value: unknown): Record<string, boolean> {
+  const choices: Record<string, boolean> = Object.create(null);
+  if (typeof value !== "object" || value === null) return choices;
+  for (const [slug, isShown] of Object.entries(value)) {
+    if (typeof isShown === "boolean" && WORKSPACE_SLUG_PATTERN.test(slug)) choices[slug] = isShown;
+  }
+  return choices;
+}
+
 function withoutWhitespaceAndControlCharacters(value: string | undefined): string | null {
   return value?.replace(WHITESPACE_AND_CONTROL_CHARACTERS, "") || null;
 }
 
 export function githubTokenOf(settings: GlobalSettings): string | null {
   return withoutWhitespaceAndControlCharacters(settings.githubToken);
+}
+
+export function bitbucketTokenOf(settings: GlobalSettings): string | null {
+  return withoutWhitespaceAndControlCharacters(settings.bitbucketToken);
 }
 
 export function jiraTokenOf(settings: GlobalSettings): string | null {

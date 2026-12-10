@@ -8,18 +8,20 @@ import {
   saveGlobalSettings,
   validOwnerChoices,
   validRepoColors,
+  validWorkspaceChoices,
 } from "./settings";
 
 export const SETTINGS_RETRY_MS = 5_000;
 
 /**
- * The global settings. Only the plugin writes two fields: repoColors and ownerChoices.
- * After the first load, the plugin's copy of these two fields wins. A write that drops or changes them gets them back.
+ * The global settings. Only the plugin writes three fields: repoColors, ownerChoices and workspaceChoices.
+ * After the first load, the plugin's copy of these three fields wins. A write that drops or changes them gets them back.
  */
 export class SettingsStore {
   private currentSettings: GlobalSettings = {};
   private repoColors: Record<string, string> = {};
   private currentOwnerChoices: Record<string, boolean> = {};
+  private currentWorkspaceChoices: Record<string, boolean> = {};
   private isLoaded = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -32,6 +34,10 @@ export class SettingsStore {
 
   get ownerChoices(): Record<string, boolean> {
     return this.currentOwnerChoices;
+  }
+
+  get workspaceChoices(): Record<string, boolean> {
+    return this.currentWorkspaceChoices;
   }
 
   repoColor(repo: string): string {
@@ -55,6 +61,14 @@ export class SettingsStore {
   setOwnerShown(login: string, isShown: boolean): boolean {
     if (!this.isLoaded || typeof isShown !== "boolean") return false;
     this.currentOwnerChoices = { ...this.currentOwnerChoices, [login]: isShown };
+    this.saveOwnedFields();
+    return true;
+  }
+
+  // Returns whether the choice was saved. The caller checks that the slug is a known workspace.
+  setWorkspaceShown(slug: string, isShown: boolean): boolean {
+    if (!this.isLoaded || typeof isShown !== "boolean") return false;
+    this.currentWorkspaceChoices = { ...this.currentWorkspaceChoices, [slug]: isShown };
     this.saveOwnedFields();
     return true;
   }
@@ -91,6 +105,7 @@ export class SettingsStore {
       this.isLoaded = true;
       this.repoColors = Object.assign(Object.create(null), validRepoColors(settings.repoColors));
       this.currentOwnerChoices = validOwnerChoices(settings.ownerChoices);
+      this.currentWorkspaceChoices = validWorkspaceChoices(settings.workspaceChoices);
       this.currentSettings = settings;
     } else if (this.isOwnedFieldsChanged(settings)) {
       this.saveOwnedFields(settings);
@@ -100,11 +115,18 @@ export class SettingsStore {
   }
 
   private isOwnedFieldsChanged(settings: GlobalSettings): boolean {
-    return !isSameRecord(settings.repoColors, this.repoColors) || !isSameRecord(settings.ownerChoices, this.currentOwnerChoices);
+    return (
+      !isSameRecord(settings.repoColors, this.repoColors) ||
+      !isSameRecord(settings.ownerChoices, this.currentOwnerChoices) ||
+      !isSameRecord(settings.workspaceChoices, this.currentWorkspaceChoices)
+    );
   }
 
   private saveOwnedFields(base: GlobalSettings = this.currentSettings): void {
-    this.currentSettings = { ...base, repoColors: this.repoColors, ownerChoices: this.currentOwnerChoices };
+    this.currentSettings = { ...base, repoColors: this.repoColors,
+      ownerChoices: this.currentOwnerChoices,
+      workspaceChoices: this.currentWorkspaceChoices,
+    };
     void warnOnFailure(saveGlobalSettings(this.currentSettings), "Settings save");
   }
 }

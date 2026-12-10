@@ -15,6 +15,7 @@ export const NO_CHECKS = "#4a4a50";
 export const DRAFT_BAND = "#5c5c63";
 export const NEUTRAL_BAND = "#36363c";
 export const JIRA_BLUE = "#1868db";
+export const BITBUCKET_BLUE = "#0052cc";
 
 export const BLOCKED = "#38206e";
 export const REVIEW = "#26262a";
