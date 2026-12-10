@@ -8,18 +8,29 @@ import {
   PROJECTS_RETRY_MS,
   TYPING_SETTLE_MS,
 } from "./account";
+import type { Host } from "./prs/pull-request";
 import { json, tenantInfoAnswer } from "./test-support";
 
 vi.mock("@elgato/streamdeck", async () => (await import("./test-support")).streamDeckMock);
 
-const TOKEN = "product-token";
+const GITHUB_TOKEN = "github-token";
+const BITBUCKET_TOKEN = "bitbucket-token";
+const GITHUB_ONLY: Record<Host, string | null> = { github: GITHUB_TOKEN, bitbucket: null };
+const BOTH_TOKENS: Record<Host, string | null> = { github: GITHUB_TOKEN, bitbucket: BITBUCKET_TOKEN };
 const JIRA_TOKEN = "jira-token";
-const SITES: Record<string, string> = { "acme.atlassian.net": "cloud-acme", "other.atlassian.net": "cloud-other" };
+const SITES: Record<string, string> = {
+  "acme.atlassian.net": "cloud-acme",
+  "other.atlassian.net": "cloud-other",
+  "billing.atlassian.net": "cloud-billing",
+};
 const STATUS_CATEGORY_PATH = "/rest/api/3/statuscategory";
 const PROJECT_SEARCH_PATH = "/rest/api/3/project/search";
-const IDENTITY: Identity = { name: "Jane Doe", siteNames: ["team_1", "nosite", "acme", "other"], emails: ["jane@example.com"] };
+const GITHUB_IDENTITY: Identity = { name: "Jane Doe", siteNames: ["team_1", "nosite", "acme", "other"], emails: ["jane@example.com"] };
+const BITBUCKET_IDENTITY: Identity = { name: "J. Doe", siteNames: ["billing"], emails: ["work@example.com"] };
 
-let checker: { check: Mock<IdentityChecker["check"]>; problemOf: Mock<IdentityChecker["problemOf"]> };
+type FakeChecker = { check: Mock<IdentityChecker["check"]>; problemOf: Mock<IdentityChecker["problemOf"]> };
+
+let checkers: Record<Host, FakeChecker>;
 let jiraFetch: Mock<(url: string, init: RequestInit) => Promise<Response>>;
 let fetchSpy: Mock<(url: string, init: RequestInit) => Promise<Response>>;
 let account: Account;
@@ -34,20 +45,24 @@ function jiraPaths(): string[] {
 }
 
 function start(input: Partial<AccountInput>): void {
-  account.configure({ token: TOKEN, jiraToken: null, typedHost: null, typedEmail: null, ...input });
+  account.configure({ tokens: GITHUB_ONLY, jiraToken: null, typedHost: null, typedEmail: null, ...input });
   account.activate();
+}
+
+function fakeChecker(identity: Identity): FakeChecker {
+  return { check: vi.fn(async () => identity), problemOf: vi.fn(() => ({ kind: "unreachable" as const })) };
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
-  checker = { check: vi.fn(async () => IDENTITY), problemOf: vi.fn(() => ({ kind: "unreachable" as const })) };
+  checkers = { github: fakeChecker(GITHUB_IDENTITY), bitbucket: fakeChecker(BITBUCKET_IDENTITY) };
   jiraFetch = vi.fn(async (url) =>
     new URL(url).pathname.endsWith(PROJECT_SEARCH_PATH) ? json(200, { values: [{ key: "ABC" }], isLast: true }) : json(200, []),
   );
   // tenant_info answers without a login. Every other call goes to the Jira gateway.
   fetchSpy = vi.fn(async (url, init) => tenantInfoAnswer(url, SITES) ?? jiraFetch(url, init));
   vi.stubGlobal("fetch", fetchSpy);
-  account = new Account(checker, () => {});
+  account = new Account(checkers, () => {});
 });
 
 afterEach(() => {
@@ -59,13 +74,13 @@ afterEach(() => {
 test("without a Jira token, the site is the first site name that is a Jira site, and Jira gets no call", async () => {
   start({});
   await vi.waitFor(() => expect(account.jira).toEqual({ kind: "site", host: "acme.atlassian.net", isTyped: false }));
-  expect(account.token).toEqual({ kind: "connected", name: "Jane Doe", email: "jane@example.com" });
+  expect(account.tokenOf("github")).toEqual({ kind: "connected", name: "Jane Doe", email: "jane@example.com" });
   expect(account.jiraHost).toBe("acme.atlassian.net");
   expect(jiraFetch).not.toHaveBeenCalled();
 });
 
 test("with a Jira token, the site is the first one that accepts it, with the first email that it accepts, and the projects load", async () => {
-  checker.check.mockResolvedValue({ ...IDENTITY, emails: ["personal@example.com", "work@example.com"] });
+  checkers.github.check.mockResolvedValue({ ...GITHUB_IDENTITY, emails: ["personal@example.com", "work@example.com"] });
   jiraFetch.mockImplementation(async (url, init) => {
     const { pathname } = new URL(url);
     const isAccepted = pathname.startsWith("/ex/jira/cloud-other/") && basicEmailOf(init) === "work@example.com";
@@ -93,10 +108,10 @@ test("a Jira token that no site accepts is refused, and its tickets still open o
 });
 
 test("without any email, a Jira token is refused for that reason", async () => {
-  checker.check.mockResolvedValue({ ...IDENTITY, emails: [] });
+  checkers.github.check.mockResolvedValue({ ...GITHUB_IDENTITY, emails: [] });
   start({ jiraToken: JIRA_TOKEN });
   await vi.waitFor(() => expect(account.jira).toMatchObject({ kind: "refused", reason: "noEmail" }));
-  expect(account.token).toEqual({ kind: "connected", name: "Jane Doe", email: null });
+  expect(account.tokenOf("github")).toEqual({ kind: "connected", name: "Jane Doe", email: null });
 });
 
 test("a typed host replaces the guess, and opens tickets even when it is no Jira site", async () => {
@@ -114,9 +129,9 @@ test("a check of a typed host says that the host is typed while it waits", () =>
 test("a typed host is checked one second after the last change, not at each save", async () => {
   start({});
   await vi.waitFor(() => expect(account.jira).toEqual({ kind: "site", host: "acme.atlassian.net", isTyped: false }));
-  account.configure({ token: TOKEN, jiraToken: null, typedHost: "o", typedEmail: null });
+  account.configure({ tokens: GITHUB_ONLY, jiraToken: null, typedHost: "o", typedEmail: null });
   await vi.advanceTimersByTimeAsync(TYPING_SETTLE_MS / 2);
-  account.configure({ token: TOKEN, jiraToken: null, typedHost: "other.atlassian.net", typedEmail: null });
+  account.configure({ tokens: GITHUB_ONLY, jiraToken: null, typedHost: "other.atlassian.net", typedEmail: null });
   await vi.advanceTimersByTimeAsync(TYPING_SETTLE_MS - 1);
   expect(account.jira).toEqual({ kind: "site", host: "acme.atlassian.net", isTyped: false });
   await vi.advanceTimersByTimeAsync(1);
@@ -128,7 +143,7 @@ test("a typed host is checked one second after the last change, not at each save
 test("a new check asks tenant_info again only about the hosts that were no Jira site", async () => {
   start({});
   await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
-  account.configure({ token: TOKEN, jiraToken: null, typedHost: null, typedEmail: "typed@example.com" });
+  account.configure({ tokens: GITHUB_ONLY, jiraToken: null, typedHost: null, typedEmail: "typed@example.com" });
   await vi.advanceTimersByTimeAsync(TYPING_SETTLE_MS);
   await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
   const tenantInfoHosts = fetchSpy.mock.calls.map(([url]) => new URL(url).host);
@@ -136,18 +151,78 @@ test("a new check asks tenant_info again only about the hosts that were no Jira 
 });
 
 test("a refused token shows the problem of the checker, and the Jira site is not looked for", async () => {
-  checker.check.mockRejectedValue(new Error("401"));
-  checker.problemOf.mockReturnValue({ kind: "refused", message: "The token is refused." });
+  checkers.github.check.mockRejectedValue(new Error("401"));
+  checkers.github.problemOf.mockReturnValue({ kind: "refused", message: "The token is refused." });
   start({ jiraToken: JIRA_TOKEN });
-  await vi.waitFor(() => expect(account.token).toEqual({ kind: "refused", message: "The token is refused." }));
+  await vi.waitFor(() => expect(account.tokenOf("github")).toEqual({ kind: "refused", message: "The token is refused." }));
   expect(account.jira).toEqual({ kind: "waiting", isTyped: false });
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
+test("two tokens are checked at once, and each host gets the connected state of its own identity", async () => {
+  start({ tokens: BOTH_TOKENS });
+  expect(checkers.github.check.mock.calls).toEqual([[GITHUB_TOKEN]]);
+  expect(checkers.bitbucket.check.mock.calls).toEqual([[BITBUCKET_TOKEN]]);
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  expect(account.tokenOf("github")).toEqual({ kind: "connected", name: "Jane Doe", email: "jane@example.com" });
+  expect(account.tokenOf("bitbucket")).toEqual({ kind: "connected", name: "J. Doe", email: "work@example.com" });
+});
+
+test("with only a GitHub token, no Bitbucket check runs and Bitbucket has no token", async () => {
+  start({});
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  expect(checkers.bitbucket.check).not.toHaveBeenCalled();
+  expect(account.tokenOf("bitbucket")).toEqual({ kind: "noToken" });
+});
+
+test("a Jira site that only a Bitbucket workspace names is found, before the sites of GitHub", async () => {
+  start({ tokens: BOTH_TOKENS });
+  await vi.waitFor(() => expect(account.jira).toEqual({ kind: "site", host: "billing.atlassian.net", isTyped: false }));
+  const tenantInfoHosts = fetchSpy.mock.calls.map(([url]) => new URL(url).host);
+  expect(tenantInfoHosts).toEqual(["billing.atlassian.net"]);
+});
+
+test("Jira is tried with each email once, the emails of Bitbucket first", async () => {
+  checkers.github.check.mockResolvedValue({ ...GITHUB_IDENTITY, emails: ["personal@example.com", "work@example.com"] });
+  jiraFetch.mockResolvedValue(json(401, {}));
+  start({ tokens: BOTH_TOKENS, jiraToken: JIRA_TOKEN, typedHost: "acme.atlassian.net" });
+  await vi.waitFor(() => expect(account.jira.kind).toBe("refused"));
+  expect(jiraFetch.mock.calls.map(([, init]) => basicEmailOf(init))).toEqual(["work@example.com", "personal@example.com"]);
+});
+
+test("a refused GitHub token beside a working Bitbucket token still gives a connected Jira", async () => {
+  checkers.github.check.mockRejectedValue(new Error("401"));
+  checkers.github.problemOf.mockReturnValue({ kind: "refused", message: "The token is refused." });
+  start({ tokens: BOTH_TOKENS, jiraToken: JIRA_TOKEN });
+  await vi.waitFor(() => expect(account.jira).toEqual({ kind: "connected", host: "billing.atlassian.net", isTyped: false }));
+  expect(account.tokenOf("github")).toEqual({ kind: "refused", message: "The token is refused." });
+  expect(account.jiraAccess).toEqual({ cloudId: "cloud-billing", credentials: { email: "work@example.com", token: JIRA_TOKEN } });
+});
+
+test("a new GitHub token is checked without a new check of the Bitbucket token", async () => {
+  start({ tokens: BOTH_TOKENS });
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  account.configure({ tokens: { ...BOTH_TOKENS, github: "new-github-token" }, jiraToken: null, typedHost: null, typedEmail: null });
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  expect(checkers.github.check.mock.calls).toEqual([[GITHUB_TOKEN], ["new-github-token"]]);
+  expect(checkers.bitbucket.check.mock.calls).toEqual([[BITBUCKET_TOKEN]]);
+  expect(account.tokenOf("bitbucket")).toEqual({ kind: "connected", name: "J. Doe", email: "work@example.com" });
+});
+
+test("a Bitbucket token check that could not reach Bitbucket runs again on a retry", async () => {
+  checkers.bitbucket.check.mockRejectedValueOnce(new TypeError("fetch failed"));
+  start({ tokens: BOTH_TOKENS });
+  await vi.waitFor(() => expect(account.tokenOf("bitbucket")).toEqual({ kind: "unreachable" }));
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  account.retryIfUnreachable(Date.now());
+  await vi.waitFor(() => expect(account.tokenOf("bitbucket").kind).toBe("connected"));
+});
+
 test("nothing is checked before activate", async () => {
-  account.configure({ token: TOKEN, jiraToken: JIRA_TOKEN, typedHost: null, typedEmail: null });
+  account.configure({ tokens: BOTH_TOKENS, jiraToken: JIRA_TOKEN, typedHost: null, typedEmail: null });
   await vi.advanceTimersByTimeAsync(PROJECTS_REFRESH_MS);
-  expect(checker.check).not.toHaveBeenCalled();
+  expect(checkers.github.check).not.toHaveBeenCalled();
+  expect(checkers.bitbucket.check).not.toHaveBeenCalled();
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 

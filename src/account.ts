@@ -2,14 +2,14 @@ import streamDeck from "@elgato/streamdeck";
 import { fetchCloudId, fetchProjectKeys, JiraUnauthorizedError, testJiraCredentials } from "./jira/client";
 import type { JiraAccess, JiraCredentials } from "./jira/types";
 import { messageOf } from "./log";
+import { type Host, HOST_NAMES, HOSTS } from "./prs/pull-request";
 
-// The product part is the IdentityChecker.
-
-/** What the token of the product tells about the user. siteNames: the names to try for <name>.atlassian.net. */
+/** What the token of a host tells about the user. siteNames: the names to try for <name>.atlassian.net. */
 export type Identity = { name: string; siteNames: string[]; emails: string[] };
 
 export type TokenProblem = { kind: "refused"; message: string } | { kind: "unreachable" };
 
+// Each host has its own IdentityChecker.
 export interface IdentityChecker {
   check(token: string): Promise<Identity>;
   problemOf(error: unknown): TokenProblem;
@@ -21,7 +21,7 @@ export type TokenState =
   | { kind: "connected"; name: string; email: string | null }
   | TokenProblem;
 
-// isTyped: the user typed the site. Otherwise the plugin found it from a site name of the identity.
+// isTyped: the user typed the site. Otherwise the plugin found it from a site name of an identity.
 export type JiraState =
   | { kind: "waiting"; isTyped: boolean }
   | { kind: "noSite"; isTyped: boolean }
@@ -32,7 +32,12 @@ export type JiraState =
   | { kind: "unreachable"; host: string | null; isTyped: boolean };
 
 // typedHost and typedEmail: what the user typed because the plugin could not find it.
-export type AccountInput = { token: string | null; jiraToken: string | null; typedHost: string | null; typedEmail: string | null };
+export type AccountInput = {
+  tokens: Record<Host, string | null>;
+  jiraToken: string | null;
+  typedHost: string | null;
+  typedEmail: string | null;
+};
 
 const SITE_SUFFIX = ".atlassian.net";
 const SITE_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -43,27 +48,34 @@ export const PROJECTS_RETRY_MS = 300_000;
 export const TYPING_SETTLE_MS = 1_000;
 const RETRY_FIRST_WAIT_MS = 60_000;
 const RETRY_MAX_WAIT_MS = 1_800_000;
+// Bitbucket and Jira share the Atlassian account, so the Jira search tries what Bitbucket gives first.
+const JIRA_SEARCH_ORDER: readonly Host[] = ["bitbucket", "github"];
 
 /** The sites to try for a Jira site that nobody typed: <name>.atlassian.net for each site name. */
-function guessedHosts(siteNames: string[]): string[] {
+function guessedHosts(identities: Identity[]): string[] {
+  const siteNames = identities.flatMap((identity) => identity.siteNames);
   const names = siteNames.map((name) => name.toLowerCase()).filter((name) => SITE_NAME_PATTERN.test(name));
   return [...new Set(names)].slice(0, MAX_GUESSED_SITES).map((name) => name + SITE_SUFFIX);
 }
 
+function guessedEmails(identities: Identity[]): string[] {
+  return [...new Set(identities.flatMap((identity) => identity.emails))];
+}
+
 /**
  * Checks the tokens and finds what the user would otherwise type: the name, the email, the Jira site and the Jira projects.
- * The token of the product gives the name, the site names and the emails. The Jira site is the typed one, or else the
+ * The token of each host gives a name, site names and emails. The Jira site is the typed one, or else the
  * first guessed site where the Jira token works. Without a Jira token, it is the first guessed site that exists.
  * Nothing is checked before activate, so that the plugin calls nobody while none of its keys needs data.
- * A check that could not reach the product or Jira runs again on retryIfUnreachable, less often after each failure.
+ * A check that could not reach a host or Jira runs again on retryIfUnreachable, less often after each failure.
  */
 export class Account {
-  private input: AccountInput = { token: null, jiraToken: null, typedHost: null, typedEmail: null };
+  private input: AccountInput = { tokens: { github: null, bitbucket: null }, jiraToken: null, typedHost: null, typedEmail: null };
   private isConfigured = false;
   private isActive = false;
   private generation = 0;
-  private identity: { token: string; identity: Identity } | null = null;
-  private tokenState: TokenState = { kind: "checking" };
+  private readonly identities = new Map<Host, { token: string; identity: Identity }>();
+  private readonly tokenStates: Record<Host, TokenState> = { github: { kind: "checking" }, bitbucket: { kind: "checking" } };
   private jiraState: JiraState = { kind: "waiting", isTyped: false };
   private currentAccess: JiraAccess | null = null;
   private projects: string[] | null = null;
@@ -77,12 +89,12 @@ export class Account {
 
   // onChange runs after each change of a state, of the Jira access or of the projects.
   constructor(
-    private readonly checker: IdentityChecker,
+    private readonly checkers: Record<Host, IdentityChecker>,
     private readonly onChange: () => void,
   ) {}
 
-  get token(): TokenState {
-    return this.tokenState;
+  tokenOf(host: Host): TokenState {
+    return this.tokenStates[host];
   }
 
   get jira(): JiraState {
@@ -107,7 +119,8 @@ export class Account {
 
   configure(input: AccountInput): void {
     const current = this.input;
-    const hasSameTokens = current.token === input.token && current.jiraToken === input.jiraToken;
+    const hasSameHostTokens = HOSTS.every((host) => current.tokens[host] === input.tokens[host]);
+    const hasSameTokens = hasSameHostTokens && current.jiraToken === input.jiraToken;
     const isSame = hasSameTokens && current.typedHost === input.typedHost && current.typedEmail === input.typedEmail;
     if (this.isConfigured && isSame) return;
     const isTyping = this.isConfigured && hasSameTokens;
@@ -127,7 +140,8 @@ export class Account {
 
   // The wait before the next retry doubles after each retry, up to RETRY_MAX_WAIT_MS.
   retryIfUnreachable(nowMs: number): void {
-    const isUnreachable = this.tokenState.kind === "unreachable" || this.jiraState.kind === "unreachable";
+    const isTokenUnreachable = HOSTS.some((host) => this.tokenStates[host].kind === "unreachable");
+    const isUnreachable = isTokenUnreachable || this.jiraState.kind === "unreachable";
     if (!isUnreachable || (this.retryAtMs !== null && nowMs < this.retryAtMs)) return;
     this.retryAtMs = nowMs + this.retryWaitMs;
     this.retryWaitMs = Math.min(2 * this.retryWaitMs, RETRY_MAX_WAIT_MS);
@@ -155,9 +169,9 @@ export class Account {
     const generation = ++this.generation;
     const input = this.input;
     this.setJira({ kind: "waiting", isTyped: input.typedHost !== null }, null);
-    const identity = await this.checkToken(input.token);
-    if (generation !== this.generation || identity === null) return;
-    const { state, access } = await findJira(input, identity, (host) => this.cloudIdOf(host));
+    const identities = await this.checkTokens(input.tokens);
+    if (generation !== this.generation || identities.length === 0) return;
+    const { state, access } = await findJira(input, identities, (host) => this.cloudIdOf(host));
     if (generation !== this.generation) return;
     this.setJira(state, access);
     if (state.kind !== "unreachable") this.resetRetryWait();
@@ -179,29 +193,40 @@ export class Account {
     this.retryAtMs = null;
   }
 
+  // Checks the tokens of all hosts at once. Returns the identities of the hosts whose token works, in JIRA_SEARCH_ORDER.
+  private async checkTokens(tokens: Record<Host, string | null>): Promise<Identity[]> {
+    const identities = new Map<Host, Identity | null>();
+    await Promise.all(HOSTS.map(async (host) => identities.set(host, await this.checkToken(host, tokens[host]))));
+    return JIRA_SEARCH_ORDER.flatMap((host) => identities.get(host) ?? []);
+  }
+
   // Returns the identity, or null when the token is missing or does not work. A known token is not asked again.
-  private async checkToken(token: string | null): Promise<Identity | null> {
+  private async checkToken(host: Host, token: string | null): Promise<Identity | null> {
     if (token === null) {
-      this.setToken({ kind: "noToken" });
+      this.setToken(host, { kind: "noToken" });
       return null;
     }
-    if (this.identity?.token !== token) {
-      this.setToken({ kind: "checking" });
+    let known = this.identities.get(host);
+    if (known?.token !== token) {
+      this.setToken(host, { kind: "checking" });
       try {
-        this.identity = { token, identity: await this.checker.check(token) };
+        known = { token, identity: await this.checkers[host].check(token) };
+        this.identities.set(host, known);
       } catch (error) {
-        if (token === this.input.token) this.setToken(this.problemOf(error));
+        if (token === this.input.tokens[host]) this.setToken(host, this.problemOf(host, error));
         return null;
       }
     }
-    const { identity } = this.identity;
-    if (token === this.input.token) this.setToken({ kind: "connected", name: identity.name, email: identity.emails[0] ?? null });
+    const { identity } = known;
+    if (token === this.input.tokens[host]) {
+      this.setToken(host, { kind: "connected", name: identity.name, email: identity.emails[0] ?? null });
+    }
     return identity;
   }
 
-  private problemOf(error: unknown): TokenProblem {
-    const problem = this.checker.problemOf(error);
-    if (problem.kind === "unreachable") streamDeck.logger.warn(`Token check failed: ${messageOf(error)}`);
+  private problemOf(host: Host, error: unknown): TokenProblem {
+    const problem = this.checkers[host].problemOf(error);
+    if (problem.kind === "unreachable") streamDeck.logger.warn(`${HOST_NAMES[host]} token check failed: ${messageOf(error)}`);
     return problem;
   }
 
@@ -230,8 +255,8 @@ export class Account {
     }
   }
 
-  private setToken(state: TokenState): void {
-    this.tokenState = state;
+  private setToken(host: Host, state: TokenState): void {
+    this.tokenStates[host] = state;
     this.notify();
   }
 
@@ -254,14 +279,15 @@ export class Account {
   }
 }
 
+// identities: in the order in which the Jira search tries their site names and emails.
 async function findJira(
   input: AccountInput,
-  identity: Identity,
+  identities: Identity[],
   cloudIdOf: (host: string) => Promise<string | null>,
 ): Promise<{ state: JiraState; access: JiraAccess | null }> {
   const isTyped = input.typedHost !== null;
-  const hosts = input.typedHost !== null ? [input.typedHost] : guessedHosts(identity.siteNames);
-  const emails = input.typedEmail !== null ? [input.typedEmail] : identity.emails;
+  const hosts = input.typedHost !== null ? [input.typedHost] : guessedHosts(identities);
+  const emails = input.typedEmail !== null ? [input.typedEmail] : guessedEmails(identities);
   let refusedHost: string | null = null;
   try {
     for (const host of hosts) {
@@ -282,7 +308,7 @@ async function findJira(
   return { state: { kind: "refused", host: refusedHost, isTyped, reason: emails.length === 0 ? "noEmail" : "token" }, access: null };
 }
 
-// Jira takes the email of the Atlassian account with the token. The identity names its most likely email first.
+// Jira takes the email of the Atlassian account with the token. Each identity names its most likely email first.
 async function acceptedCredentials(cloudId: string, token: string, emails: string[]): Promise<JiraCredentials | null> {
   for (const email of emails) {
     try {

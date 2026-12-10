@@ -1,5 +1,6 @@
 import streamDeck from "@elgato/streamdeck";
 import { Account } from "./account";
+import { bitbucketIdentity } from "./bitbucket/identity";
 import type { PrKeyView } from "./face/pr-face";
 import { FrameTimer } from "./frame-timer";
 import { GitHubHost } from "./hosts/github-host";
@@ -39,7 +40,10 @@ export class PrStatus implements PropertyInspectorHost {
   private readonly frames = new FrameTimer(() => void warnOnFailure(this.redrawAll(), REDRAW_LABEL));
   private readonly jiraStatuses = new JiraStatuses();
   private readonly hosts: HostSource[] = [new GitHubHost(() => this.snapshotChanged())];
-  private readonly account = new Account(this.github.identity, () => this.accountChanged());
+  private readonly account = new Account(
+    { github: this.github.identity, bitbucket: bitbucketIdentity },
+    () => this.accountChanged(),
+  );
   private readonly store = new SettingsStore(() => this.settingsChanged());
   private appearTimer: ReturnType<typeof setTimeout> | null = null;
   // A settings page asks for the account when it opens, so a change sends only a view that differs from this one.
@@ -82,7 +86,7 @@ export class PrStatus implements PropertyInspectorHost {
     const { snapshot } = this;
     return {
       // The PR search can find a refused token after its check passed, for example when it expires or lacks SSO.
-      token: snapshot.kind === "tokenProblem" ? this.github.identity.problemOf(snapshot.error) : this.account.token,
+      token: snapshot.kind === "tokenProblem" ? this.github.identity.problemOf(snapshot.error) : this.account.tokenOf("github"),
       jira: this.account.jira,
       jiraProjectCount: this.account.jiraProjects?.length ?? null,
       sources: this.github.sourceOptions(),
@@ -197,7 +201,7 @@ export class PrStatus implements PropertyInspectorHost {
     this.github.setToken(token);
     this.github.setSourceChoices(this.store.ownerChoices);
     this.account.configure({
-      token,
+      tokens: { github: token, bitbucket: null },
       jiraToken: jiraTokenOf(settings),
       typedHost: jiraSiteHost(settings.jiraSite),
       typedEmail: jiraEmailOf(settings),
