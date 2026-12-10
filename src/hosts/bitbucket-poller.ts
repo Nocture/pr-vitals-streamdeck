@@ -5,7 +5,7 @@ import { MergeabilityCache } from "../bitbucket/mergeability-cache";
 import { fetchMyPullRequests } from "../bitbucket/pull-requests";
 import { fetchViewer, type Viewer } from "../bitbucket/viewer";
 import { shownWorkspaces } from "../bitbucket/workspaces";
-import { messageOf, REDRAW_LABEL } from "../log";
+import { messageOf, notifyChange } from "../log";
 import { sortMyPrs } from "../prs/derive";
 import { type PrSnapshot, withIssue, withOfflineIssue } from "./host-source";
 
@@ -71,7 +71,7 @@ export class Poller {
     this.failedPollsInRow = 0;
     this.current = token === null ? { kind: "noToken" } : { kind: "waiting", issue: null };
     this.clearPause();
-    this.notify();
+    notifyChange(this.onChange);
     void this.pollNow();
   }
 
@@ -147,7 +147,7 @@ export class Poller {
     }
     if (polledToken !== this.token) return;
     this.current = next;
-    this.notify();
+    notifyChange(this.onChange);
   }
 
   // null until the first answer names the workspaces. A slug has no space, so the joined text is unique.
@@ -202,13 +202,5 @@ export class Poller {
   private clearPause(): void {
     this.pausedUntilMs = null;
     this.clearPauseTimer();
-  }
-
-  private notify(): void {
-    try {
-      this.onChange();
-    } catch (error) {
-      streamDeck.logger.warn(`${REDRAW_LABEL} failed: ${messageOf(error)}`);
-    }
   }
 }

@@ -14,3 +14,12 @@ export async function warnOnFailure(work: Promise<unknown>, what: string): Promi
     streamDeck.logger.warn(`${what} failed: ${messageOf(error)}`);
   }
 }
+
+/** Runs the change hook of a poller or a scanner, and logs its failure as a warning, so that the caller goes on. */
+export function notifyChange(onChange: () => void): void {
+  try {
+    onChange();
+  } catch (error) {
+    streamDeck.logger.warn(`${REDRAW_LABEL} failed: ${messageOf(error)}`);
+  }
+}

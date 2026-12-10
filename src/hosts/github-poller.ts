@@ -10,7 +10,7 @@ import {
 } from "../github/client";
 import { ownerSearch, reviewSearch } from "../github/owners";
 import type { Viewer } from "../github/types";
-import { messageOf, REDRAW_LABEL } from "../log";
+import { messageOf, notifyChange } from "../log";
 import { sortMyPrs } from "../prs/derive";
 import { type PrSnapshot, type ReviewSnapshot, withIssue, withOfflineIssue } from "./host-source";
 
@@ -95,7 +95,7 @@ export class Poller {
     this.failedPollsInRow = 0;
     this.failedReviewSearchesInRow = 0;
     this.clearPause();
-    this.notify();
+    notifyChange(this.onChange);
     void this.pollNow();
   }
 
@@ -163,7 +163,7 @@ export class Poller {
     if (polledToken !== this.token) return;
     this.current = next;
     this.currentReview = nextReview;
-    this.notify();
+    notifyChange(this.onChange);
   }
 
   // A failed review search marks only the review snapshot, so that it never stops the other keys.
@@ -233,13 +233,5 @@ export class Poller {
   private clearPause(): void {
     this.pausedUntilMs = null;
     this.clearPauseTimer();
-  }
-
-  private notify(): void {
-    try {
-      this.onChange();
-    } catch (error) {
-      streamDeck.logger.warn(`${REDRAW_LABEL} failed: ${messageOf(error)}`);
-    }
   }
 }
