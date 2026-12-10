@@ -70,6 +70,22 @@ describe("mergeLists", () => {
     expect(state).toEqual({ kind: "ready", prs: [githubPr], totalCount: 1, notices: [{ host: "bitbucket", kind: "loading" }] });
   });
 
+  test("a ready host and a rate limited waiting host give a paused notice without data", () => {
+    const state = mergeLists(
+      [
+        { host: "github", list: ready([githubPr]) },
+        { host: "bitbucket", list: { kind: "waiting", issue: { kind: "rateLimited", untilMs: 9000 } } },
+      ],
+      byNumber,
+    );
+    expect(state).toEqual({
+      kind: "ready",
+      prs: [githubPr],
+      totalCount: 1,
+      notices: [{ host: "bitbucket", kind: "paused", untilMs: 9000, updatedMs: null }],
+    });
+  });
+
   test("notices without data come before notices with old data", () => {
     const state = mergeLists(
       [

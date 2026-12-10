@@ -35,15 +35,14 @@ export function hostListOf(
   if (snapshot.kind === "noToken") return { kind: "noToken" };
   if (snapshot.kind === "tokenProblem") return { kind: "tokenProblem", problem: snapshot.problem };
   if (list === "review") {
-    return review.kind === "ready" ? { ...review, totalCount: review.prs.length } : review;
+    return review.kind === "ready"
+      ? { kind: "ready", prs: review.prs, totalCount: review.prs.length, updatedMs: review.updatedMs, issue: review.issue }
+      : { kind: "waiting", issue: review.issue };
   }
-  if (list === "deploy" && snapshot.kind === "ready") {
-    const prs = deployOf(snapshot.prs);
-    return { ...snapshot, prs, totalCount: prs.length };
-  }
-  return snapshot.kind === "ready"
-    ? { kind: "ready", prs: snapshot.prs, totalCount: snapshot.totalCount, updatedMs: snapshot.updatedMs, issue: snapshot.issue }
-    : { kind: "waiting", issue: snapshot.issue };
+  if (snapshot.kind === "waiting") return { kind: "waiting", issue: snapshot.issue };
+  const prs = list === "deploy" ? deployOf(snapshot.prs) : snapshot.prs;
+  const totalCount = list === "deploy" ? prs.length : snapshot.totalCount;
+  return { kind: "ready", prs, totalCount, updatedMs: snapshot.updatedMs, issue: snapshot.issue };
 }
 
 export function hasNoData(notice: HostNotice): boolean {
