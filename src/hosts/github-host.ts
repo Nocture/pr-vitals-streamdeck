@@ -4,8 +4,8 @@ import { APPROVED_PRS_URL, MORE_PRS_URL, REVIEW_REQUESTS_URL } from "../github/p
 import { fetchDefaultBranch } from "../github/rest";
 import { SSO_PAGE_URL, TOKEN_PAGE_URL } from "../github/token-pages";
 import type { ListKind } from "../profiles";
-import { DefaultBranches } from "../prs/default-branches";
 import type { PullRequest } from "../prs/pull-request";
+import { DefaultBranches } from "./default-branches";
 import { POLL_INTERVAL_MS, Poller } from "./github-poller";
 import type { HostSource, PrSnapshot, PrSourceOption, ReviewSnapshot, TokenFace } from "./host-source";
 

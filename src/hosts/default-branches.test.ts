@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { DEFAULT_BRANCH_RETRY_MS, type DefaultBranchFetch, DefaultBranches } from "./default-branches";
-import { deployList } from "./deploy";
+import { deployList } from "../prs/deploy";
 import { pullRequest, streamDeckMock } from "../test-support";
 
 vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock);
