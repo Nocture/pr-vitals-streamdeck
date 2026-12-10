@@ -410,6 +410,20 @@ test("with only a GitHub token, the key looks as in the GitHub plugin: the mark,
   expect(lastSvg(key)).toContain(GITHUB_MARK_START);
 });
 
+test("with both tokens, a GitHub key names no host, as in the GitHub plugin: offline 2m, then Token expired", async () => {
+  vi.setSystemTime(new Date(2026, 10, 25, 10, 0));
+  stage.globalSettings = BOTH_SETTINGS;
+  await startPlugin();
+  const key = appear("mine", { settings: { account: "github" } });
+  await settle();
+  fetchSpy.mockRejectedValue(new TypeError("fetch failed"));
+  await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL_MS);
+  expect(shown(key).slice(-2)).toEqual(["My PRs", "offline 2m"]);
+  fetchSpy.mockImplementation(async () => json(401, { message: "Bad credentials" }));
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+  expect(shown(key)).toEqual(["My PRs", "Token", "expired"]);
+});
+
 test("with only a Bitbucket token, the band has the blue cap and no GitHub mark", async () => {
   stage.globalSettings = BITBUCKET_SETTINGS;
   await startPlugin();

@@ -111,15 +111,15 @@ export class PrStatus implements PropertyInspectorHost {
     return this.hosts.filter(({ snapshot }) => snapshot.kind !== "noToken").map(({ host }) => host);
   }
 
-  /** Whether a face names the host of a notice: only while both accounts are set up. */
-  isHostNamed(): boolean {
-    return this.setUpHosts().length === HOSTS.length;
-  }
-
-  /** The name that a face gives a host: while both accounts are set up, or for a host that is not set up. */
-  hostNameOf(host: Host | null): string | null {
+  /**
+   * The name that the face of a key gives a host: on a mixed key (all accounts, both set up), or for a host that is
+   * not set up. A key of one set-up host looks as in the plugin of that host, so it names no host.
+   */
+  hostNameOf(host: Host | null, choice: AccountChoice): string | null {
     if (host === null) return null;
-    return this.isHostNamed() || !this.setUpHosts().includes(host) ? HOST_NAMES[host] : null;
+    const setUpHosts = this.setUpHosts();
+    const isMixed = choice === "all" && setUpHosts.length === HOSTS.length;
+    return isMixed || !setUpHosts.includes(host) ? HOST_NAMES[host] : null;
   }
 
   /** The one host that the choice counts, or null when it counts two hosts or none. */

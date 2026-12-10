@@ -86,7 +86,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   async redraw(): Promise<void> {
     for (const key of this.keys()) {
       const choice = this.choiceOf(key.id);
-      const image = keyImage(this.render(this.face(choice), this.status.capFor(choice)));
+      const image = keyImage(this.render(this.face(choice), choice));
       await warnOnFailure(this.painter.paint(key, image), `Painting key ${key.id}`);
     }
   }
@@ -99,25 +99,27 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
     return this.choices.get(keyId) ?? "all";
   }
 
-  private render(face: SummaryFace, cap: Host | null): string {
+  private render(face: SummaryFace, choice: AccountChoice): string {
+    const cap = this.status.capFor(choice);
     switch (face.kind) {
       case "token":
-        return renderSummaryToken(this.name, face.face, this.status.hostNameOf(face.host), cap);
+        return renderSummaryToken(this.name, face.face, this.status.hostNameOf(face.host, choice), cap);
       case "loading":
         // A loading face with a notice is always dimmed.
-        return this.drawn((frame) => renderSummaryLoading(this.name, frame, cap), face.notice, true, cap);
+        return this.drawn((frame) => renderSummaryLoading(this.name, frame, cap), face.notice, true, choice);
       case "summary": {
         const style = this.style();
-        return this.drawn((frame) => renderSummary(face.data, style, frame, cap), face.notice, face.isDimmed, cap);
+        return this.drawn((frame) => renderSummary(face.data, style, frame, cap), face.notice, face.isDimmed, choice);
       }
     }
   }
 
   // A dimmed face is drawn at frame 0, so that it stays still.
-  private drawn(draw: (frame: number) => string, notice: HostNotice | null, isDimmed: boolean, cap: Host | null): string {
+  private drawn(draw: (frame: number) => string, notice: HostNotice | null, isDimmed: boolean, choice: AccountChoice): string {
     if (notice === null) return draw(this.status.frame);
     const face = draw(isDimmed ? 0 : this.status.frame);
-    return renderSummaryNotice(face, this.name, stripNoticeOf(notice), this.status.hostNameOf(notice.host), isDimmed, cap);
+    const hostName = this.status.hostNameOf(notice.host, choice);
+    return renderSummaryNotice(face, this.name, stripNoticeOf(notice), hostName, isDimmed, this.status.capFor(choice));
   }
 
   // A key shows the first notice.

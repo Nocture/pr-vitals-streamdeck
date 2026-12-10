@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from "vitest";
 import type { KeyUpEvent } from "@elgato/streamdeck";
-import { hostsFetch } from "../bitbucket/test-support";
+import { hostsFetch, listBody } from "../bitbucket/test-support";
 import { TOKEN_PAGE_URL as BITBUCKET_TOKEN_PAGE_URL } from "../bitbucket/token-pages";
 import { SVG_DATA_PREFIX } from "../face/svg";
 import { APPROVED_PRS_URL } from "../github/pages";
@@ -62,8 +62,8 @@ function startPlugin(): Promise<void> {
   return status.start();
 }
 
-function appear(column: number): FakeKey {
-  const key = createKey({ deviceId: "deck-1", row: 0, column }, `column-${column}`, { manifestId: DEPLOY_SLOT_ID });
+function appear(column: number, settings: KeySettings = {}): FakeKey {
+  const key = createKey({ deviceId: "deck-1", row: 0, column }, `column-${column}`, { manifestId: DEPLOY_SLOT_ID, settings });
   stage.keys = [...stage.keys, key];
   sendWillAppear(slot, key);
   return key;
@@ -133,6 +133,20 @@ test("offline with nothing approved, the first key says there is no data", async
   fetchSpy.mockRejectedValue(new TypeError("fetch failed"));
   await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL_MS);
   expect(shown(first)).toEqual(["No data", "offline 2m"]);
+});
+
+test("with both tokens, an offline GitHub group with nothing approved says on its first key that there is no data, and has no notice key", async () => {
+  pullRequests = [inReview];
+  stage.globalSettings = BOTH_SETTINGS;
+  vi.stubGlobal("fetch", hostsFetch(fetchSpy, async () => json(200, listBody([]))));
+  await startPlugin();
+  const first = appear(0, { account: "github" });
+  const last = appear(1, { account: "github" });
+  await settle();
+  fetchSpy.mockRejectedValue(new TypeError("fetch failed"));
+  await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL_MS);
+  expect(shown(first)).toEqual(["No data", "offline 2m"]);
+  expect(shown(last)).toEqual(["No PR"]);
 });
 
 describe("both hosts, nothing approved on GitHub, and an expired Bitbucket token", () => {

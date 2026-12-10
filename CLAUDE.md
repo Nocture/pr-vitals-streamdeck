@@ -100,9 +100,10 @@ path on Windows and on macOS.
   `src/property-inspector.ts`. `AccountView.hosts` has one entry for each host. `ui/settings.js` holds the
   other end, so change both together. The page saves the styles with `useGlobalSettings`, which merges one field
   into the settings that sdpi-components holds.
-- `setUpHosts()` gives the hosts with a token. `isHostNamed()` is true only while both are set up, and then a face
-  names the host of a notice. `capFor` and `listUrls` take the hosts of a key's choice. A pull request has a `host`.
-  `owner` is the GitHub owner or the Bitbucket workspace.
+- `setUpHosts()` gives the hosts with a token. `hostNameOf(host, choice)` names a host only on a mixed key (all
+  accounts, both set up) or for a host that is not set up. A key of one set-up host looks as in that host's plugin.
+  `capFor` and `listUrls` take the hosts of a key's choice. A pull request has a `host`. `owner` is the GitHub owner
+  or the Bitbucket workspace.
 - A ticket counts only when its project is known: from Jira's project list with a Jira token, or else from the
   branch names (`branchProjects`).
 - `FrameTimer` ticks every 500 ms, and only while a view is animating. A face gets the frame number as an argument.

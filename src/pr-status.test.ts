@@ -336,22 +336,24 @@ test("without a token, a key for all accounts shows the missing token of no host
 });
 
 test.each([
-  ["both tokens", BOTH_TOKENS, ["github", "bitbucket"], null, true],
-  ["only a Bitbucket token", { bitbucketToken: BITBUCKET_TOKEN }, ["bitbucket"], "bitbucket", false],
-  ["no token", {}, [], null, false],
-])("with %s, the set-up hosts give the cap of a key for all accounts and the host names", async (_, settings, hosts, cap, isNamed) => {
+  ["both tokens", BOTH_TOKENS, ["github", "bitbucket"], null],
+  ["only a Bitbucket token", { bitbucketToken: BITBUCKET_TOKEN }, ["bitbucket"], "bitbucket"],
+  ["no token", {}, [], null],
+])("with %s, the set-up hosts give the cap of a key for all accounts", async (_, settings, hosts, cap) => {
   stubHosts(githubAnswers([]), bitbucketAnswers([]));
   const status = await startWith(settings);
-  expect({ hosts: status.setUpHosts(), cap: status.capFor("all"), isNamed: status.isHostNamed() }).toEqual({ hosts, cap, isNamed });
+  expect({ hosts: status.setUpHosts(), cap: status.capFor("all") }).toEqual({ hosts, cap });
 });
 
 test.each([
-  ["both tokens", BOTH_TOKENS, ["GitHub", "Bitbucket", null]],
-  ["only a GitHub token", { githubToken: TOKEN }, [null, "Bitbucket", null]],
-])("with %s, a face names a host while both are set up, or when the host is not set up", async (_, settings, names) => {
+  ["both tokens and all accounts", BOTH_TOKENS, "all", ["GitHub", "Bitbucket", null]],
+  ["both tokens and GitHub", BOTH_TOKENS, "github", [null, null, null]],
+  ["only a GitHub token and all accounts", { githubToken: TOKEN }, "all", [null, "Bitbucket", null]],
+  ["only a GitHub token and Bitbucket", { githubToken: TOKEN }, "bitbucket", [null, "Bitbucket", null]],
+] as const)("with %s, a face names a host on a mixed key, or when the host is not set up", async (_, settings, choice, names) => {
   stubHosts(githubAnswers([]), bitbucketAnswers([]));
   const status = await startWith(settings);
-  expect([status.hostNameOf("github"), status.hostNameOf("bitbucket"), status.hostNameOf(null)]).toEqual(names);
+  expect([status.hostNameOf("github", choice), status.hostNameOf("bitbucket", choice), status.hostNameOf(null, choice)]).toEqual(names);
 });
 
 test("a key for one host has the cap of that host, also before its token is added", async () => {

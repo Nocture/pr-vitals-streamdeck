@@ -447,6 +447,14 @@ describe("an account per slot", () => {
     expect(github.map((key) => shown(key)[0])).toEqual(["ABC-20415", "No PR"]);
   });
 
+  test("a GitHub group with an expired GitHub token asks for a new one without a host name, as in the GitHub plugin", async () => {
+    fetchSpy.mockResolvedValue(json(401, { message: "Bad credentials" }));
+    await startPlugin();
+    const first = appear(at(0, 0), "first", GITHUB);
+    await settle();
+    expect(shown(first)).toEqual(["Token", "expired", "press to fix"]);
+  });
+
   test("Bitbucket slots whose token was removed ask for one on the first key of their group and call no Bitbucket API", async () => {
     await startPlugin();
     const first = appear(at(0, 0), "first", BITBUCKET);
