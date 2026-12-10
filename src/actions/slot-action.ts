@@ -217,13 +217,17 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     }
   }
 
-  // A notice without data takes the last key. Without pull requests, a notice means that the list proves nothing,
-  // so the first key says "No data". My PRs never had an empty-list face, so only a host without data counts there.
+  // A notice without data takes the last key. Without pull requests, the notice of the one account means that the list
+  // proves nothing, so the first key says "No data". A notice that names its host takes the last key, and the first
+  // key shows the empty list of the other host. My PRs never had an empty-list face, so only a host without data counts.
   private readyFaces({ prs, totalCount, notices }: Extract<ListState, { kind: "ready" }>, slotCount: number): SlotFace[] {
     const noDataNotice = notices.find(hasNoData) ?? null;
     if (prs.length > 0) return slotContents(prs, slotCount, totalCount, noDataNotice);
     const notice = this.list === "mine" ? noDataNotice : (notices[0] ?? null);
-    return firstSlotFaces(slotCount, notice === null ? EMPTY_LIST_FACES[this.list] : { kind: "noData", notice });
+    const emptyList = EMPTY_LIST_FACES[this.list];
+    if (notice === null) return firstSlotFaces(slotCount, emptyList);
+    if (this.status.hostNameOf(notice.host) === null) return firstSlotFaces(slotCount, { kind: "noData", notice });
+    return [...firstSlotFaces(slotCount - 1, emptyList), { kind: "notice", notice }];
   }
 }
 

@@ -160,3 +160,26 @@ test("while the first Bitbucket review scan runs, the keys show the GitHub reque
   expect([shown(first)[0], shown(second)[0]]).toEqual(["#8", "#7"]);
   expect(shown(last)).toEqual(["Bitbucket", "loading"]);
 });
+
+test("a press on the notice key of a host that is loading opens nothing", async () => {
+  stage.globalSettings = { ...GITHUB_SETTINGS, ...BITBUCKET_SETTINGS };
+  bitbucketReviews = new Promise<Response>(() => {});
+  await startPlugin();
+  appear(0);
+  const last = appear(1);
+  await vi.advanceTimersByTimeAsync(APPEAR_SETTLE_MS);
+  await press(last);
+  expect(openUrl).not.toHaveBeenCalled();
+});
+
+test("without GitHub requests, while the first Bitbucket review scan runs, the first key says nothing waits and the last says Bitbucket is loading", async () => {
+  stage.globalSettings = { ...GITHUB_SETTINGS, ...BITBUCKET_SETTINGS };
+  toReview = [];
+  bitbucketReviews = new Promise<Response>(() => {});
+  await startPlugin();
+  const first = appear(0);
+  const last = appear(1);
+  await vi.advanceTimersByTimeAsync(APPEAR_SETTLE_MS);
+  expect(shown(first)).toEqual(["Nothing", "to review"]);
+  expect(shown(last)).toEqual(["Bitbucket", "loading"]);
+});

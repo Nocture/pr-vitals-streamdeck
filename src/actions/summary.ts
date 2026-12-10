@@ -99,6 +99,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
       case "token":
         return renderSummaryToken(this.name, face.face, this.status.hostNameOf(face.host), cap);
       case "loading":
+        // A loading face with a notice is always dimmed.
         return this.drawn((frame) => renderSummaryLoading(this.name, frame, cap), face.notice, true, cap);
       case "summary": {
         const style = this.style();
@@ -114,7 +115,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
     return renderSummaryNotice(face, this.name, stripNoticeOf(notice), this.status.hostNameOf(notice.host), isDimmed, cap);
   }
 
-  // A key shows the first notice. A loading face with a notice is always dimmed.
+  // A key shows the first notice.
   private face(): SummaryFace {
     const state = this.status.listState(this.kind, this.choice);
     switch (state.kind) {
