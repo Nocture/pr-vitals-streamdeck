@@ -410,6 +410,23 @@ describe("an account per slot", () => {
     expect(keys.map((key) => shown(key)[0])).toEqual(["XYZ-77", "ABC-20415", "No PR", "XYZ-417"]);
   });
 
+  test("with only a GitHub token, a GitHub slot and an all-accounts slot on one page fill one list", async () => {
+    stage.globalSettings = SETTINGS;
+    pullRequests = [second, newest];
+    await startPlugin();
+    const keys = [appear(at(0, 0), "github", GITHUB), appear(at(0, 1), "all")];
+    await settle();
+    expect(keys.map((key) => shown(key)[0])).toEqual(["ABC-20415", "XYZ-417"]);
+  });
+
+  test("the keys of an all-accounts group carry the chip of their host, and the keys of a GitHub group carry none", async () => {
+    await startPlugin();
+    const all = [appear(at(0, 0), "all-first"), appear(at(0, 1), "all-next")];
+    const github = appear(at(1, 0), "github-first", GITHUB);
+    await settle();
+    expect([...all, github].map((key) => shown(key).at(-1))).toEqual(["GH", "BB", "billing"]);
+  });
+
   test("follow slots on a deck without a saved choice show all accounts", async () => {
     await startPlugin();
     const keys = [appear(at(0, 0), "first", FOLLOW), appear(at(0, 1), "next", FOLLOW)];

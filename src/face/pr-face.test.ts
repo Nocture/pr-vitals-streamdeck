@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { svgTexts } from "../test-support";
+import { expectTextFitsKey, svgTexts } from "../test-support";
 import { textWidth } from "./fit-text";
 import { round1 } from "./svg";
 import { isAnimated, renderPrKey, type PrKeyView } from "./pr-face";
@@ -15,7 +15,10 @@ const baseView: PrKeyView = {
   repo: "billing",
   repoColor: "#a3e635",
   problem: null,
+  hostChip: null,
 };
+// The smallest text of the face: the repo name and the problem.
+const PR_MIN_TEXT = 14;
 
 function band(color: string): RegExp {
   return new RegExp(`<rect x="0" y="0" width="144" height="25" fill="${color}"`);
@@ -176,6 +179,42 @@ test("a problem takes the place of the repo", () => {
   expect(svgTexts(notice)).not.toContain("billing");
   expect(notice).toMatch(/fill="#ffb020">offline 4m</);
   expect(renderPrKey({ ...baseView, problem: "changes asked" }, 0)).toMatch(/fill="#ff8fa3">changes asked</);
+});
+
+describe("the host chip", () => {
+  // The left and right x of the first rect of the bottom line with the fill.
+  function bottomRect(svg: string, fill: string): { left: number; right: number } {
+    const [, x, width] = svg.match(new RegExp(`<rect x="([\\d.]+)" y="121" width="([\\d.]+)" height="19" fill="${fill}"`)) ?? [];
+    return { left: Number(x), right: round1(Number(x) + Number(width)) };
+  }
+
+  test.each([
+    ["github", "GH", "#f2f2f4", "#16181d"],
+    ["bitbucket", "BB", "#0052cc", "#ffffff"],
+  ] as const)("a key in a mixed list names its host on a chip at the right end of the bottom line: %s", (hostChip, chipText, fill, ink) => {
+    const svg = renderPrKey({ ...baseView, hostChip }, 0);
+    expect(svgTexts(svg)).toEqual(expect.arrayContaining(["billing", chipText]));
+    expect(bottomRect(svg, fill).right).toBe(135);
+    expect(svg).toMatch(new RegExp(`fill="${ink}">${chipText}<`));
+  });
+
+  test("a key without a host chip has no chip", () => {
+    const texts = svgTexts(renderPrKey(baseView, 0));
+    expect(texts).not.toContain("GH");
+    expect(texts).not.toContain("BB");
+  });
+
+  test("a problem and the chip both show", () => {
+    const texts = svgTexts(renderPrKey({ ...baseView, problem: "conflicts", hostChip: "bitbucket" }, 0));
+    expect(texts).toEqual(expect.arrayContaining(["conflicts", "BB"]));
+  });
+
+  test("a long repo name is cut before the chip, and every text fits the key", () => {
+    const svg = renderPrKey({ ...baseView, repo: "mobile-app-payments-gateway", hostChip: "bitbucket" }, 0);
+    expect(svgTexts(svg)).toContain("mobile-ap…");
+    expect(bottomRect(svg, "#000000").right).toBeLessThan(bottomRect(svg, "#0052cc").left);
+    expectTextFitsKey(svg, PR_MIN_TEXT);
+  });
 });
 
 test.each([

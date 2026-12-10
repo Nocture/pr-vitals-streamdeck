@@ -35,6 +35,12 @@ test("the Back face names the list", () => {
   expect(svgTexts(renderBack(null))).toEqual(["Back"]);
 });
 
+test.each(["my PRs · Bitbucket", "deploy · Bitbucket", "review · Bitbucket"])("the Back face keeps a label with a host whole, inside the key: %s", (label) => {
+  const face = renderBack(label);
+  expect(svgTexts(face)).toEqual(["Back", label]);
+  expectTextFitsKey(face, SLOT_MIN_TEXT);
+});
+
 test("the no-data face says there is no data and why", () => {
   expect(svgTexts(renderNoData("paused to 14:05"))).toEqual(["No data", "paused to 14:05"]);
 });

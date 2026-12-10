@@ -1,7 +1,8 @@
 import { BEHIND_PROBLEM_PREFIX, CONFLICTS_PROBLEM, isReadyState, type Pipeline, type Review } from "../prs/derive";
+import type { Host } from "../prs/pull-request";
 import { cutToWidth, fitText, type FitStep, textWidth } from "./fit-text";
 import {
-  BLACK, CONFLICTS, CONFLICTS_TEXT, DRAFT, DRAFT_BAND, FAILED, FAILED_DIM, LAVENDER, NEUTRAL, OFF_WHITE, PASSED, PASSED_SHADE, REVIEW, RUNNING, RUNNING_TEXT, RUNNING_TRACK, SOFT, WHITE,
+  BITBUCKET_BLUE, BLACK, CONFLICTS, CONFLICTS_TEXT, DRAFT, DRAFT_BAND, FAILED, FAILED_DIM, LAVENDER, NEUTRAL, OFF_WHITE, PASSED, PASSED_SHADE, REVIEW, RUNNING, RUNNING_TEXT, RUNNING_TRACK, SOFT, WHITE,
 } from "./colors";
 import { circle, KEY_SIZE, keySvg, LINE_HEIGHT, path, rect, round1, text, textLines } from "./svg";
 
@@ -16,6 +17,8 @@ export type PrKeyView = {
   repo: string;
   repoColor: string;
   problem: string | null;
+  // The host on a chip, in a list that mixes two hosts. See PrStatus.viewOf.
+  hostChip: Host | null;
 };
 
 const BAND_HEIGHT = 25;
@@ -55,13 +58,31 @@ const TITLE_STEPS: FitStep[] = TITLE_SIZES.map((size) => ({
 
 const BOTTOM_BASELINE = 135;
 const BOTTOM_SIZE = 14;
+const BOTTOM_TEXT_LEFT = 14;
+const PROBLEM_TEXT_LEFT = 23;
+const CHIP_LEFT = 9;
 const CHIP_TOP = 121;
 const CHIP_HEIGHT = 19;
+const CHIP_PADDING = 5;
+const CHIP_RADIUS = 5;
 const REPO_WIDTH = 116;
 const PROBLEM_WIDTH = 112;
 const CHANGES_ASKED = "changes asked";
 const CHANGES_ASKED_TEXT = "#ff8fa3";
 const REPO_CHIP_OPACITY = 0.4;
+
+type HostChipStyle = { text: string; fill: string; ink: string };
+
+const GITHUB_CHIP_INK = "#16181d";
+const HOST_CHIPS: Record<Host, HostChipStyle> = {
+  github: { text: "GH", fill: OFF_WHITE, ink: GITHUB_CHIP_INK },
+  bitbucket: { text: "BB", fill: BITBUCKET_BLUE, ink: WHITE },
+};
+// The width holds "GH" at the bottom text size with 4 px on each side. The host chip ends as far from the right
+// edge as the repo chip starts from the left edge.
+const HOST_CHIP_WIDTH = 29;
+const HOST_CHIP_LEFT = KEY_SIZE - CHIP_LEFT - HOST_CHIP_WIDTH;
+const HOST_CHIP_GAP = 4;
 
 type FlashKind = "conflicts" | "behind";
 type FlashStyle = { pill: string; ink: string; text: string };
@@ -159,24 +180,40 @@ function titleBlock(title: string, color: string): string {
 }
 
 function bottomRow(view: PrKeyView, frame: number): string {
+  if (view.hostChip === null) return bottomText(view, frame, KEY_SIZE);
+  return bottomText(view, frame, HOST_CHIP_LEFT - HOST_CHIP_GAP) + hostChip(HOST_CHIPS[view.hostChip]);
+}
+
+// The repo name or the problem, which ends before right. It never takes more width than on a key without a chip.
+function bottomText(view: PrKeyView, frame: number, right: number): string {
+  const widthInChip = right - CHIP_PADDING - BOTTOM_TEXT_LEFT;
   if (view.problem === null) {
-    const repo = cutToWidth(view.repo, REPO_WIDTH, BOTTOM_SIZE);
+    const repo = cutToWidth(view.repo, Math.min(REPO_WIDTH, widthInChip), BOTTOM_SIZE);
     return (
-      rect(9, CHIP_TOP, textWidth(repo, BOTTOM_SIZE) + 10, CHIP_HEIGHT, BLACK, { radius: 5, fillOpacity: REPO_CHIP_OPACITY }) +
-      text(repo, 14, BOTTOM_BASELINE, BOTTOM_SIZE, view.repoColor)
+      rect(CHIP_LEFT, CHIP_TOP, textWidth(repo, BOTTOM_SIZE) + 2 * CHIP_PADDING, CHIP_HEIGHT, BLACK, { radius: CHIP_RADIUS, fillOpacity: REPO_CHIP_OPACITY }) +
+      text(repo, BOTTOM_TEXT_LEFT, BOTTOM_BASELINE, BOTTOM_SIZE, view.repoColor)
     );
   }
   const flashKind = flashKindOf(view.problem);
-  if (flashKind !== null) return flashingProblem(view.problem, FLASH_STYLE[flashKind], frame);
+  if (flashKind !== null) {
+    return flashingProblem(cutToWidth(view.problem, Math.min(PROBLEM_WIDTH, widthInChip), BOTTOM_SIZE), FLASH_STYLE[flashKind], frame);
+  }
   const problemColor = view.problem === CHANGES_ASKED ? CHANGES_ASKED_TEXT : RUNNING_TEXT;
+  const problem = cutToWidth(view.problem, Math.min(PROBLEM_WIDTH, right - PROBLEM_TEXT_LEFT), BOTTOM_SIZE);
+  return circle(14, 130, 5, view.repoColor) + text(problem, PROBLEM_TEXT_LEFT, BOTTOM_BASELINE, BOTTOM_SIZE, problemColor);
+}
+
+function flashingProblem(word: string, style: FlashStyle, frame: number): string {
+  if (frame % 2 === 1) return text(word, BOTTOM_TEXT_LEFT, BOTTOM_BASELINE, BOTTOM_SIZE, style.text);
   return (
-    circle(14, 130, 5, view.repoColor) +
-    text(cutToWidth(view.problem, PROBLEM_WIDTH, BOTTOM_SIZE), 23, BOTTOM_BASELINE, BOTTOM_SIZE, problemColor)
+    rect(CHIP_LEFT, CHIP_TOP, textWidth(word, BOTTOM_SIZE) + 2 * CHIP_PADDING, CHIP_HEIGHT, style.pill, { radius: CHIP_RADIUS }) +
+    text(word, BOTTOM_TEXT_LEFT, BOTTOM_BASELINE, BOTTOM_SIZE, style.ink)
   );
 }
 
-function flashingProblem(problem: string, style: FlashStyle, frame: number): string {
-  const word = cutToWidth(problem, PROBLEM_WIDTH, BOTTOM_SIZE);
-  if (frame % 2 === 1) return text(word, 14, BOTTOM_BASELINE, BOTTOM_SIZE, style.text);
-  return rect(9, CHIP_TOP, textWidth(word, BOTTOM_SIZE) + 10, CHIP_HEIGHT, style.pill, { radius: 5 }) + text(word, 14, BOTTOM_BASELINE, BOTTOM_SIZE, style.ink);
+function hostChip({ text: chipText, fill, ink }: HostChipStyle): string {
+  return (
+    rect(HOST_CHIP_LEFT, CHIP_TOP, HOST_CHIP_WIDTH, CHIP_HEIGHT, fill, { radius: CHIP_RADIUS }) +
+    text(chipText, HOST_CHIP_LEFT + HOST_CHIP_WIDTH / 2, BOTTOM_BASELINE, BOTTOM_SIZE, ink, "middle")
+  );
 }

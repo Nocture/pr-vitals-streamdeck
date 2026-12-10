@@ -102,7 +102,7 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
   }
 
   isAnimating(): boolean {
-    return this.slots().some(({ face }) => face.kind === "pr" && isAnimated(this.status.viewOf(face.pr)));
+    return this.slots().some(({ choice, face }) => face.kind === "pr" && isAnimated(this.status.viewOf(face.pr, choice)));
   }
 
   // A key in its Jira window keeps its Jira face.
@@ -176,7 +176,7 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
   private render({ choice, face }: Slot): string {
     switch (face.kind) {
       case "pr":
-        return renderPrKey(this.status.viewOf(face.pr), this.status.frame);
+        return renderPrKey(this.status.viewOf(face.pr, choice), this.status.frame);
       case "overflow": {
         const cap = this.status.capFor(choice);
         return renderOverflow(face.count, cap === null ? null : HOST_NAMES[cap]);
@@ -207,9 +207,15 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     return this.status.accountFor(this.accountOf(key), key.device.id, this.list);
   }
 
-  // Each group keeps the key order, and fills its keys from the start of the list of its choice.
+  // The account that the key shows. With one set-up host, a key for all accounts shows that host.
+  private shownAccountOf(key: KeyAction<KeySettings>): AccountChoice {
+    const choice = this.choiceOf(key);
+    return this.status.capFor(choice) ?? choice;
+  }
+
+  // Each group keeps the key order, and fills its keys from the start of the list of the account that it shows.
   private slots(): Slot[] {
-    const groups = Map.groupBy(this.slotKeys(), (key) => this.choiceOf(key));
+    const groups = Map.groupBy(this.slotKeys(), (key) => this.shownAccountOf(key));
     return [...groups].flatMap(([choice, keys]) => {
       const faces = this.groupFaces(choice, keys.length);
       return keys.map((key, index) => ({ key, choice, face: faces[index] }));

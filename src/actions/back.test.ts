@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { KeyUpEvent, SendToPluginEvent } from "@elgato/streamdeck";
 import { BUILD_LABEL } from "../build";
 import { SVG_DATA_PREFIX } from "../face/svg";
@@ -45,8 +45,8 @@ function appearBack(deviceId: string): FakeKey {
   return key;
 }
 
-function appearSlot(list: ListKind, deviceId: string): void {
-  const key = createKey({ deviceId, row: 1, column: 0 }, `${list}-${deviceId}`, { manifestId: SLOT_IDS[list] });
+function appearSlot(list: ListKind, deviceId: string, settings: KeySettings = {}): void {
+  const key = createKey({ deviceId, row: 1, column: 0 }, `${list}-${deviceId}`, { manifestId: SLOT_IDS[list], settings });
   stage.keys = [...stage.keys, key];
   sendWillAppear(slots[list], key);
 }
@@ -93,6 +93,24 @@ test("names the list of the slot keys on its deck", async () => {
   expect(shown(onMyPrs)).toEqual(["Back", "my PRs"]);
   expect(shown(onReview)).toEqual(["Back", "review"]);
   expect(shown(alone)).toEqual(["Back"]);
+});
+
+describe("the host on the label", () => {
+  const BOTH_TOKENS = { githubToken: "ghp_test", bitbucketToken: "ATATT_test" };
+  const OPENED_FOR_GITHUB = { openedAccounts: { "deck-1": { mine: "github" } } };
+
+  test.each([
+    ["all accounts", BOTH_TOKENS, ["Back", "my PRs"]],
+    ["a saved GitHub choice and both accounts", { ...BOTH_TOKENS, ...OPENED_FOR_GITHUB }, ["Back", "my PRs · GitHub"]],
+    ["a saved GitHub choice and only a GitHub account", { githubToken: "ghp_test", ...OPENED_FOR_GITHUB }, ["Back", "my PRs"]],
+  ])("with %s, the label names the host only when the list shows one of two set-up accounts", async (_, settings, expected) => {
+    stage.globalSettings = settings;
+    await startPlugin();
+    const key = appearBack("deck-1");
+    appearSlot("mine", "deck-1", { account: "follow" });
+    await vi.advanceTimersByTimeAsync(APPEAR_SETTLE_MS);
+    expect(shown(key)).toEqual(expected);
+  });
 });
 
 test("a Back key alone does not call GitHub", async () => {

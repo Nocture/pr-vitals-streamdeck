@@ -111,15 +111,23 @@ export class PrStatus implements PropertyInspectorHost {
     return this.hosts.filter(({ snapshot }) => snapshot.kind !== "noToken").map(({ host }) => host);
   }
 
+  /** Both accounts are set up. See setUpHosts. */
+  hasBothAccounts(): boolean {
+    return this.setUpHosts().length === HOSTS.length;
+  }
+
+  // A mixed key shows the pull requests of both hosts.
+  private isMixed(choice: AccountChoice): boolean {
+    return choice === "all" && this.hasBothAccounts();
+  }
+
   /**
    * The name that the face of a key gives a host: on a mixed key (all accounts, both set up), or for a host that is
    * not set up. A key of one set-up host looks as in the plugin of that host, so it names no host.
    */
   hostNameOf(host: Host | null, choice: AccountChoice): string | null {
     if (host === null) return null;
-    const setUpHosts = this.setUpHosts();
-    const isMixed = choice === "all" && setUpHosts.length === HOSTS.length;
-    return isMixed || !setUpHosts.includes(host) ? HOST_NAMES[host] : null;
+    return this.isMixed(choice) || !this.setUpHosts().includes(host) ? HOST_NAMES[host] : null;
   }
 
   /** The one host that the choice counts, or null when it counts two hosts or none. */
@@ -202,7 +210,8 @@ export class PrStatus implements PropertyInspectorHost {
     return ticket === null || host === null ? null : browseUrlOf(host, ticket);
   }
 
-  viewOf(pr: PullRequest): PrKeyView {
+  /** The face of a pull request on a key of the choice. Only a mixed key has the chip of the host. */
+  viewOf(pr: PullRequest, choice: AccountChoice): PrKeyView {
     const { ticket, title } = leadOf(pr, this.ticketProjects);
     return {
       label: ticket ?? `#${pr.number}`,
@@ -215,6 +224,7 @@ export class PrStatus implements PropertyInspectorHost {
       repo: pr.repository,
       repoColor: this.store.repoColor(pr.repository),
       problem: this.noticeOfSnapshot(pr.host) ?? problemOf(pr),
+      hostChip: this.isMixed(choice) ? pr.host : null,
     };
   }
 

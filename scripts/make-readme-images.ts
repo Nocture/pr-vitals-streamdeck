@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import {
   renderBack,
   renderEmptySlot,
+  renderHostNotice,
   type JiraWindowKind,
   renderJiraWindow,
   renderNoData,
@@ -157,10 +158,12 @@ const REPO_COLORS: Record<string, string> = {
   "billing-api": "#f4a261",
   "mobile-app": "#80ed99",
   "docs-site": "#d6a4ff",
+  billing: "#f4a261",
+  webshop: "#4cc9f0",
 };
 const PROBLEMS: Partial<Record<Review, string>> = { behind: "behind main", conflicts: "conflicts", changes: "changes asked" };
 
-// A notice replaces the review problem.
+// A notice replaces the review problem. A host gives the key the chip of a list of all accounts.
 type Sample = {
   ticket?: string;
   number?: number;
@@ -172,10 +175,11 @@ type Sample = {
   isTicketResolved?: boolean;
   isPulsing?: boolean;
   notice?: string;
+  host?: Host;
 };
 
 function prKeyAt(sample: Sample, frame: number): string {
-  const { ticket, number, title, repo, pipeline, review, share = 0.5, isTicketResolved = false, isPulsing = false, notice } = sample;
+  const { ticket, number, title, repo, pipeline, review, share = 0.5, isTicketResolved = false, isPulsing = false, notice, host } = sample;
   const view: PrKeyView = {
     label: ticket ?? `#${number}`,
     isTicketResolved,
@@ -187,6 +191,7 @@ function prKeyAt(sample: Sample, frame: number): string {
     repo,
     repoColor: REPO_COLORS[repo],
     problem: notice ?? PROBLEMS[review] ?? null,
+    hostChip: host ?? null,
   };
   return renderPrKey(view, frame);
 }
@@ -643,6 +648,40 @@ const APPROVED_SAMPLES: Sample[] = [
 ];
 const MORE_APPROVED_PRS = 2;
 
+// The pull requests of a list of all accounts, with the names of the test fixtures.
+const MIXED_SAMPLES: Sample[] = [
+  { host: "github", ticket: "ABC-20415", title: "Profile page: avatar upload", repo: "billing", pipeline: "passed", review: "approved" },
+  { host: "bitbucket", ticket: "XYZ-77", title: "Saved cards in the checkout", repo: "webshop", pipeline: "running", review: "review", share: 0.6 },
+  { host: "bitbucket", ticket: "XYZ-417", title: "Search result sorting", repo: "webshop", pipeline: "passed", review: "conflicts" },
+];
+
+// The marks of the host: the cap of a summary key, and the chip of a pull request key in a list of all accounts.
+function accountsImage(): string {
+  const githubPrs = mine([...samplePrs(1, FAILED_CHECKS), ...samplePrs(2, RUNNING_CHECKS), ...samplePrs(4, PASSED_CHECKS)]);
+  const bitbucketPrs = mine([...samplePrs(3, PASSED_CHECKS), ...samplePrs(1, { ...PASSED_CHECKS, ...WITH_CONFLICTS })]);
+  const approvedPrs = deploy([...samplePrs(2, { ...APPROVED, ...PASSED_CHECKS }), ...samplePrs(1, { ...APPROVED, ...PASSED_CHECKS, ...BEHIND_BASE })]);
+  const [githubReady, bitbucketRunning, bitbucketConflicts] = MIXED_SAMPLES;
+  return sheet([
+    {
+      heading: "Summary keys (the cap names the account)",
+      keys: [
+        [renderSummary(githubPrs, DEFAULT_SUMMARY_STYLES.mine, FRAME, "github"), "My PRs on GitHub|GitHub mark"],
+        [renderSummary(bitbucketPrs, DEFAULT_SUMMARY_STYLES.mine, FRAME, "bitbucket"), "My PRs on Bitbucket|blue cap"],
+        [renderSummary(approvedPrs, DEFAULT_SUMMARY_STYLES.deploy, FRAME, null), "Deploy, all accounts|no cap"],
+      ],
+    },
+    {
+      heading: "A list of all accounts (a chip names the host)",
+      keys: [
+        [prKey(githubReady), "GitHub PR|GH chip"],
+        [prKey(bitbucketRunning), "Bitbucket PR|BB chip"],
+        [blinkingKey(bitbucketConflicts), "With a problem|the chip stays"],
+        [renderHostNotice("Bitbucket", "token expired", true), "A host problem|on the last key"],
+      ],
+    },
+  ]);
+}
+
 type CaptionedDeck = { heading: string; keys: string[]; caption: string };
 
 // The PR Deploy profile on a Stream Deck Neo: with approved PRs, and with none.
@@ -715,6 +754,7 @@ function boardKey(pr: PullRequest, frame: number): string {
     repo: pr.repository,
     repoColor: REPO_COLORS[pr.repository],
     problem: problemOf(pr),
+    hostChip: null,
   };
   return renderPrKey(view, frame);
 }
@@ -959,3 +999,4 @@ write("problems.svg", problemsImage());
 write("summary-styles.svg", summaryImage(README_SUMMARY_GROUPS));
 write("summary-states.svg", summaryImage(SUMMARY_GROUPS));
 write("deploy-keys.svg", deployKeysImage());
+write("accounts.svg", accountsImage());

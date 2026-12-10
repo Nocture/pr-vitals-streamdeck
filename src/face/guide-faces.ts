@@ -38,6 +38,7 @@ export function guideFaces(cap: Host | null): Record<string, string> {
         repo: "storefront",
         repoColor: "#4c9aff",
         problem: null,
+        hostChip: null,
       },
       FRAME,
     ),

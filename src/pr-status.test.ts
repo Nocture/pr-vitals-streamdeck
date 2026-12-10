@@ -171,7 +171,7 @@ test("a new repo gets a free colour that is saved", async () => {
 test("a saved colour survives a restart", async () => {
   const status = await startStatus({ githubToken: TOKEN, repoColors: { billing: "#38bdf8" } }, prNode());
   const [pr] = prsOf(status.listState("mine", "all"));
-  expect(status.viewOf(pr).repoColor).toBe("#38bdf8");
+  expect(status.viewOf(pr, "all").repoColor).toBe("#38bdf8");
 });
 
 test("a failed settings write is logged without the token and does not stop the redraw", async () => {
@@ -244,10 +244,10 @@ test.each([
 ])("a notice replaces the review problem: %s", async (problem, review) => {
   const status = await startStatus({ githubToken: TOKEN }, prNode(review));
   const [pr] = prsOf(status.listState("mine", "all"));
-  expect(status.viewOf(pr).problem).toBe(problem);
+  expect(status.viewOf(pr, "all").problem).toBe(problem);
   searchFetch.mockRejectedValue(new TypeError("fetch failed"));
   await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL_MS);
-  expect(status.viewOf(pr).problem).toBe("offline 2m");
+  expect(status.viewOf(pr, "all").problem).toBe("offline 2m");
 });
 
 test("an offline notice of one host shows on the pull requests of that host only", async () => {
@@ -257,7 +257,7 @@ test("an offline notice of one host shows on the pull requests of that host only
   github.mockRejectedValue(new TypeError("fetch failed"));
   await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL_MS);
   const prs = prsOf(status.listState("mine", "all"));
-  expect(prs.map((pr) => [pr.host, status.viewOf(pr).problem])).toEqual([
+  expect(prs.map((pr) => [pr.host, status.viewOf(pr, "all").problem])).toEqual([
     ["bitbucket", null],
     ["github", "offline 2m"],
   ]);
@@ -356,6 +356,16 @@ test.each([
   expect([status.hostNameOf("github", choice), status.hostNameOf("bitbucket", choice), status.hostNameOf(null, choice)]).toEqual(names);
 });
 
+test.each([
+  ["both tokens and all accounts", BOTH_TOKENS, "all", ["bitbucket", "github"]],
+  ["both tokens and GitHub", BOTH_TOKENS, "github", [null]],
+  ["only a GitHub token and all accounts", { githubToken: TOKEN }, "all", [null]],
+] as const)("with %s, a pull request key has the chip of its host only in a mixed list", async (_, settings, choice, chips) => {
+  stubHosts(githubAnswers([prNode()]), bitbucketAnswers([BITBUCKET_PR]));
+  const status = await startWith(settings);
+  expect(prsOf(status.listState("mine", choice)).map((pr) => status.viewOf(pr, choice).hostChip)).toEqual(chips);
+});
+
 test("a key for one host has the cap of that host, also before its token is added", async () => {
   stubHosts(githubAnswers([]), bitbucketAnswers([]));
   const status = await startWith({ githubToken: TOKEN });
@@ -435,16 +445,16 @@ test("a project of the GitHub branches still names the ticket of a Bitbucket pul
   await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
   expect(status.listState("mine", "github")).toEqual({ kind: "token", host: "github", face: "expired" });
   const [pr] = prsOf(status.listState("mine", "bitbucket"));
-  expect(status.viewOf(pr).label).toBe("XYZ-77");
+  expect(status.viewOf(pr, "bitbucket").label).toBe("XYZ-77");
 });
 
 test("the branches of a removed GitHub token no longer name the ticket of a Bitbucket pull request", async () => {
   stubHosts(githubAnswers([XYZ_BRANCH_NODE]), bitbucketAnswers([BITBUCKET_TITLE_TICKET_PR]));
   const status = await startWith(BOTH_TOKENS);
   const [pr] = prsOf(status.listState("mine", "bitbucket"));
-  expect(status.viewOf(pr).label).toBe("XYZ-77");
+  expect(status.viewOf(pr, "bitbucket").label).toBe("XYZ-77");
   receiveSettings({ ...BOTH_TOKENS, githubToken: "" });
-  expect(status.viewOf(pr).label).toBe("#77");
+  expect(status.viewOf(pr, "bitbucket").label).toBe("#77");
 });
 
 test("a Bitbucket pause leaves GitHub updating every 60 s, and all accounts show the pause of Bitbucket", async () => {
@@ -574,7 +584,7 @@ test("with only the two tokens, a resolved Jira ticket redraws the keys with the
   const view = createView(false);
   view.redraw.mockImplementation(async () => {
     const [pr] = prsOf(status.listState("mine", "all"));
-    if (pr !== undefined) resolvedAtRedraw.push(status.viewOf(pr).isTicketResolved);
+    if (pr !== undefined) resolvedAtRedraw.push(status.viewOf(pr, "all").isTicketResolved);
   });
   status.addView(view);
   status.keysChanged();
@@ -622,7 +632,7 @@ test("a review request gets the Jira tick and a colour for its repo", async () =
   // The review ticket is new after the first Jira call, so Jira is asked again after the wait for new tickets.
   await vi.advanceTimersByTimeAsync(JIRA_NEW_TICKET_WAIT_MS);
   const [pr] = prsOf(status.listState("review", "all"));
-  expect(status.viewOf(pr).isTicketResolved).toBe(true);
+  expect(status.viewOf(pr, "all").isTicketResolved).toBe(true);
   expect(Object.keys(savedSettings().repoColors as object)).toContain("shop");
 });
 
