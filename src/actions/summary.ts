@@ -1,5 +1,5 @@
 import streamDeck, { action, SingletonAction } from "@elgato/streamdeck";
-import type { KeyAction, KeyUpEvent, SendToPluginEvent, WillAppearEvent } from "@elgato/streamdeck";
+import type { DidReceiveSettingsEvent, KeyAction, KeyUpEvent, SendToPluginEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
 import { KeyPainter } from "../face/key-painter";
 import { renderSummaryLoading, renderSummaryNotice, renderSummaryToken, type StaleNotice, SUMMARY_NAMES } from "../face/summary/connection";
 import { isSummaryAnimated, renderSummary, type SummaryData, type SummaryStyle, summaryStyleOf } from "../face/summary/index";
@@ -13,7 +13,7 @@ import { answerPropertyInspector, type PropertyInspectorRequest } from "../prope
 import { type AccountChoice, hasOnlyOldData, type HostNotice } from "../prs/list-state";
 import { formatClock, noticeText } from "../prs/notices";
 import { summarizeDeploy, summarizeMine, summarizeReview } from "../prs/summary";
-import type { GlobalSettings, KeySettings } from "../settings";
+import { type GlobalSettings, keyAccountOf, type KeySettings } from "../settings";
 
 // A notice shows in a strip below the face. A dimmed face shows only old data, so it stays still.
 type SummaryFace =
@@ -24,12 +24,13 @@ type SummaryFace =
 const STYLE_SETTINGS: Record<ListKind, keyof GlobalSettings> = { mine: "mineStyle", deploy: "deployStyle", review: "reviewStyle" };
 
 /**
- * A key that counts the pull requests of one list. Every key of the action shows the same face.
- * A press switches the deck to the bundled profile of the list.
+ * A key that counts the pull requests of one list, for the account choice of the key. A press saves the choice for
+ * the follow slots of the deck, then switches the deck to the bundled profile of the list.
  */
 abstract class SummaryAction extends SingletonAction<KeySettings> implements StatusView {
   protected abstract readonly kind: ListKind;
-  private readonly choice: AccountChoice = "all";
+  // The choice of each visible key, by key id, from the settings in its events.
+  private readonly choices = new Map<string, AccountChoice>();
   private readonly painter = new KeyPainter();
 
   constructor(private readonly status: PrStatus) {
@@ -39,20 +40,29 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
 
   override onWillAppear(ev: WillAppearEvent<KeySettings>): void {
     this.painter.forget(ev.action.id);
+    this.choices.set(ev.action.id, summaryChoiceOf(ev.payload.settings));
     this.status.keysChanged();
   }
 
-  override onWillDisappear(): void {
+  override onDidReceiveSettings(ev: DidReceiveSettingsEvent<KeySettings>): void {
+    this.choices.set(ev.action.id, summaryChoiceOf(ev.payload.settings));
+    this.status.keysChanged();
+  }
+
+  override onWillDisappear(ev: WillDisappearEvent<KeySettings>): void {
+    this.choices.delete(ev.action.id);
     this.status.keysChanged();
   }
 
   override async onKeyUp(ev: KeyUpEvent<KeySettings>): Promise<void> {
-    const face = this.face();
+    const choice = this.choiceOf(ev.action.id);
+    const face = this.face(choice);
     if (face.kind === "token") {
       await warnOnFailure(streamDeck.system.openUrl(this.status.tokenPageOf(face.host, face.face)), "Opening the link");
       return;
     }
     const { device } = ev.action;
+    this.status.rememberOpened(device.id, this.kind, choice);
     const profile = bundledProfileOf(this.kind, device.type);
     if (profile === null) {
       streamDeck.logger.info(`No bundled profile for device type ${device.type}`);
@@ -66,35 +76,30 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   }
 
   shownChoices(): AccountChoice[] {
-    return this.keys().length > 0 ? [this.choice] : [];
+    return [...new Set(this.keys().map((key) => this.choiceOf(key.id)))];
   }
 
   isAnimating(): boolean {
-    if (this.keys().length === 0) return false;
-    const face = this.face();
-    switch (face.kind) {
-      case "token":
-        return false;
-      case "loading":
-        return face.notice === null;
-      case "summary":
-        return !face.isDimmed && isSummaryAnimated(face.data);
-    }
+    return this.keys().some((key) => isFaceAnimated(this.face(this.choiceOf(key.id))));
   }
 
   async redraw(): Promise<void> {
-    const keys = this.keys();
-    if (keys.length === 0) return;
-    const image = keyImage(this.render(this.face()));
-    for (const key of keys) await warnOnFailure(this.painter.paint(key, image), `Painting key ${key.id}`);
+    for (const key of this.keys()) {
+      const choice = this.choiceOf(key.id);
+      const image = keyImage(this.render(this.face(choice), this.status.capFor(choice)));
+      await warnOnFailure(this.painter.paint(key, image), `Painting key ${key.id}`);
+    }
   }
 
   private get name(): string {
     return SUMMARY_NAMES[this.kind];
   }
 
-  private render(face: SummaryFace): string {
-    const cap = this.status.capFor(this.choice);
+  private choiceOf(keyId: string): AccountChoice {
+    return this.choices.get(keyId) ?? "all";
+  }
+
+  private render(face: SummaryFace, cap: Host | null): string {
     switch (face.kind) {
       case "token":
         return renderSummaryToken(this.name, face.face, this.status.hostNameOf(face.host), cap);
@@ -116,15 +121,15 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   }
 
   // A key shows the first notice.
-  private face(): SummaryFace {
-    const state = this.status.listState(this.kind, this.choice);
+  private face(choice: AccountChoice): SummaryFace {
+    const state = this.status.listState(this.kind, choice);
     switch (state.kind) {
       case "token":
         return { kind: "token", host: state.host, face: state.face };
       case "waiting":
         return { kind: "loading", notice: state.notice };
       case "ready": {
-        const isDimmed = hasOnlyOldData(state.notices, this.status.hostsOf(this.choice));
+        const isDimmed = hasOnlyOldData(state.notices, this.status.hostsOf(choice));
         return { kind: "summary", data: this.summaryOf(state.prs), notice: state.notices[0] ?? null, isDimmed };
       }
     }
@@ -151,6 +156,23 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
       if (instance.isKey()) keys.push(instance);
     }
     return keys;
+  }
+}
+
+// A summary key never follows, so "follow" counts as all accounts.
+function summaryChoiceOf(settings: KeySettings): AccountChoice {
+  const account = keyAccountOf(settings);
+  return account === "follow" ? "all" : account;
+}
+
+function isFaceAnimated(face: SummaryFace): boolean {
+  switch (face.kind) {
+    case "token":
+      return false;
+    case "loading":
+      return face.notice === null;
+    case "summary":
+      return !face.isDimmed && isSummaryAnimated(face.data);
   }
 }
 

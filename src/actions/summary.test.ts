@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
 import { DeviceType } from "@elgato/streamdeck";
-import type { KeyUpEvent, SendToPluginEvent } from "@elgato/streamdeck";
+import type { DidReceiveSettingsEvent, KeyUpEvent, SendToPluginEvent, WillDisappearEvent } from "@elgato/streamdeck";
 import {
   bitbucketPullRequest,
   hostsFetch,
@@ -13,6 +13,7 @@ import {
   repositoryBody,
   reviewListBody,
 } from "../bitbucket/test-support";
+import { TOKEN_PAGE_URL as BITBUCKET_TOKEN_PAGE_URL } from "../bitbucket/token-pages";
 import { BUILD_LABEL } from "../build";
 import { SVG_DATA_PREFIX } from "../face/svg";
 import { FRAME_MS } from "../frame-timer";
@@ -92,8 +93,11 @@ function startPlugin(): Promise<void> {
   return status.start();
 }
 
-function appear(list: ListKind, deviceType: number = DeviceType.StreamDeckXL): FakeKey {
-  const key = createKey(TOP_LEFT, list, { manifestId: SUMMARY_IDS[list], deviceType });
+type SummaryKeyOptions = { deviceType?: number; settings?: KeySettings; column?: number };
+
+// The column tells two keys of one action apart.
+function appear(list: ListKind, { deviceType = DeviceType.StreamDeckXL, settings = {}, column = 0 }: SummaryKeyOptions = {}): FakeKey {
+  const key = createKey({ ...TOP_LEFT, column }, `${list}-${column}`, { manifestId: SUMMARY_IDS[list], deviceType, settings });
   stage.keys = [...stage.keys, key];
   sendWillAppear(summaries[list], key);
   return key;
@@ -101,7 +105,7 @@ function appear(list: ListKind, deviceType: number = DeviceType.StreamDeckXL): F
 
 function disappear(list: ListKind, key: FakeKey): void {
   stage.keys = stage.keys.filter((candidate) => candidate !== key);
-  summaries[list].onWillDisappear();
+  summaries[list].onWillDisappear({ action: key } as unknown as WillDisappearEvent<KeySettings>);
 }
 
 function press(list: ListKind, key: FakeKey): Promise<void> {
@@ -233,7 +237,7 @@ test("a press switches the XL to the PR Vitals profile", async () => {
 
 test("a press on a Mini switches to its own profile", async () => {
   await startPlugin();
-  const key = appear("mine", DeviceType.StreamDeckMini);
+  const key = appear("mine", { deviceType: DeviceType.StreamDeckMini });
   await settle();
   await press("mine", key);
   expect(switchToProfile.mock.calls).toEqual([["deck-1", "profiles/PR Vitals Mini"]]);
@@ -241,7 +245,7 @@ test("a press on a Mini switches to its own profile", async () => {
 
 test("a press on a deck without a bundled profile switches nothing", async () => {
   await startPlugin();
-  const key = appear("mine", DeviceType.StreamDeckMobile);
+  const key = appear("mine", { deviceType: DeviceType.StreamDeckMobile });
   await settle();
   await press("mine", key);
   expect(switchToProfile).not.toHaveBeenCalled();
@@ -467,6 +471,99 @@ test("a Bitbucket pause names Bitbucket and the end of the pause, and the GitHub
   await vi.advanceTimersByTimeAsync(BITBUCKET_POLL_INTERVAL_MS);
   expect(shown(key).slice(-2)).toEqual(["Bitbucket", "until 14:05"]);
   expect(lastSvg(key)).not.toContain("<g opacity");
+});
+
+test("a GitHub key and a Bitbucket key of My PRs each count the pull requests of their own account", async () => {
+  stage.globalSettings = BOTH_SETTINGS;
+  bitbucketPrs = [bitbucketRunning];
+  await startPlugin();
+  const github = appear("mine", { settings: { account: "github" } });
+  const bitbucket = appear("mine", { settings: { account: "bitbucket" }, column: 1 });
+  await settle();
+  expect(shown(github)).toEqual(["My PRs", "2", "1", "0", "1"]);
+  expect(shown(bitbucket)).toEqual(["My PRs", "1", "0", "0", "1"]);
+});
+
+test("a GitHub key has the GitHub mark, a Bitbucket key the blue cap, and a key for all accounts no cap", async () => {
+  stage.globalSettings = BOTH_SETTINGS;
+  await startPlugin();
+  const github = appear("mine", { settings: { account: "github" } });
+  const bitbucket = appear("mine", { settings: { account: "bitbucket" }, column: 1 });
+  const all = appear("mine", { column: 2 });
+  await settle();
+  expect(lastSvg(github)).toContain(GITHUB_MARK_START);
+  expect(lastSvg(bitbucket)).toMatch(BITBUCKET_CAP);
+  expect(lastSvg(all)).not.toContain('x="116"');
+});
+
+test("a press on a Bitbucket key saves its choice for the deck before it switches the profile", async () => {
+  stage.globalSettings = BOTH_SETTINGS;
+  await startPlugin();
+  const key = appear("mine", { settings: { account: "bitbucket" } });
+  await settle();
+  const rememberOpened = vi.spyOn(status, "rememberOpened");
+  await press("mine", key);
+  expect(rememberOpened).toHaveBeenCalledExactlyOnceWith("deck-1", "mine", "bitbucket");
+  expect(rememberOpened.mock.invocationCallOrder[0]).toBeLessThan(switchToProfile.mock.invocationCallOrder[0]);
+});
+
+test("a settings change from all accounts to GitHub redraws the key with the GitHub count", async () => {
+  stage.globalSettings = BOTH_SETTINGS;
+  bitbucketPrs = [bitbucketRunning];
+  await startPlugin();
+  const key = appear("mine");
+  await settle();
+  const settings: KeySettings = { account: "github" };
+  summaries.mine.onDidReceiveSettings({ action: key, payload: { settings } } as unknown as DidReceiveSettingsEvent<KeySettings>);
+  await settle();
+  expect(shown(key)).toEqual(["My PRs", "2", "1", "0", "1"]);
+});
+
+test("a Bitbucket key whose token was removed asks for one, calls no Bitbucket API, and its press opens the token page", async () => {
+  stage.globalSettings = BOTH_SETTINGS;
+  await startPlugin();
+  const key = appear("mine", { settings: { account: "bitbucket" } });
+  await settle();
+  const [listener] = onDidReceiveGlobalSettings.mock.lastCall ?? [];
+  listener({ settings: SETTINGS });
+  bitbucketSpy.mockClear();
+  await vi.advanceTimersByTimeAsync(BITBUCKET_POLL_INTERVAL_MS);
+  expect(shown(key)).toEqual(["My PRs", "Add Bitbucket", "token"]);
+  expect(bitbucketSpy).not.toHaveBeenCalled();
+  await press("mine", key);
+  expect(openUrl).toHaveBeenCalledExactlyOnceWith(BITBUCKET_TOKEN_PAGE_URL);
+  expect(switchToProfile).not.toHaveBeenCalled();
+});
+
+test("a summary key set to follow counts all accounts, whatever choice the deck saved for the list", async () => {
+  stage.globalSettings = { ...BOTH_SETTINGS, openedAccounts: { "deck-1": { mine: "github" } } };
+  bitbucketPrs = [bitbucketRunning];
+  await startPlugin();
+  const key = appear("mine", { settings: { account: "follow" } });
+  await settle();
+  expect(shown(key)).toEqual(["My PRs", "3", "1", "0", "2"]);
+});
+
+test("a Bitbucket key with a failing pull request blinks beside a calm GitHub key of the same action", async () => {
+  stage.globalSettings = BOTH_SETTINGS;
+  pullRequests = [passed];
+  bitbucketPrs = [bitbucketFailing];
+  await startPlugin();
+  appear("mine", { settings: { account: "github" } });
+  const bitbucket = appear("mine", { settings: { account: "bitbucket" }, column: 1 });
+  await settle();
+  bitbucket.setImage.mockClear();
+  await vi.advanceTimersByTimeAsync(2 * FRAME_MS);
+  expect(bitbucket.setImage).toHaveBeenCalledTimes(2);
+});
+
+test("the shown choices are the accounts of the visible keys, each once", async () => {
+  stage.globalSettings = BOTH_SETTINGS;
+  await startPlugin();
+  appear("mine", { settings: { account: "github" } });
+  appear("mine", { settings: { account: "bitbucket" }, column: 1 });
+  appear("mine", { settings: { account: "github" }, column: 2 });
+  expect(summaries.mine.shownChoices()).toEqual(["github", "bitbucket"]);
 });
 
 test("after a long sleep, a Review key for both hosts counts the fresh GitHub requests and names the age of the Bitbucket list", async () => {
