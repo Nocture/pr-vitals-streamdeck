@@ -102,8 +102,9 @@ path on Windows and on macOS.
   set-up host counts with that host (`capFor`). Each group sorts its keys by device, row and column, and fills
   them from the start of the list of its account. A key in a multi-action takes no slot.
 - A summary key draws its own `account`. A press saves that choice in `openedAccounts` (by device and list) with
-  `PrStatus.rememberOpened`. A follow key reads the saved choice with `accountFor`, and the Back key names the host
-  of the follow keys on its deck. Only the plugin writes `openedAccounts`.
+  `PrStatus.rememberOpened`. A follow key reads the saved choice with `accountFor`. The Back key adds the host to its
+  label only when the follow keys on its deck show one host and both accounts are set up. Only the plugin writes
+  `openedAccounts`.
 - All settings are global (`GlobalSettings` in `src/settings.ts`). The settings page writes most fields itself.
   The plugin alone writes `repoColors`, `ownerChoices` (GitHub), `workspaceChoices` (Bitbucket) and
   `openedAccounts`, and `SettingsStore` puts them back when another write drops them. The tokens are `githubToken`
