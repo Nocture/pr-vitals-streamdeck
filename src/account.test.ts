@@ -209,6 +209,34 @@ test("a new GitHub token is checked without a new check of the Bitbucket token",
   expect(account.tokenOf("bitbucket")).toEqual({ kind: "connected", name: "J. Doe", email: "work@example.com" });
 });
 
+test.each([
+  ["a refused", { kind: "refused", message: "The token is refused." }],
+  ["an unreachable", { kind: "unreachable" }],
+] as const)("a new GitHub token does not ask %s Bitbucket token again", async (_, problem) => {
+  checkers.bitbucket.check.mockRejectedValue(new Error("failed"));
+  checkers.bitbucket.problemOf.mockReturnValue(problem);
+  start({ tokens: BOTH_TOKENS });
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  account.configure({ tokens: { ...BOTH_TOKENS, github: "new-github-token" }, jiraToken: null, typedHost: null, typedEmail: null });
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  expect(checkers.bitbucket.check).toHaveBeenCalledTimes(1);
+  expect(account.tokenOf("bitbucket")).toEqual(problem);
+});
+
+test("an unreachable Bitbucket beside a working GitHub is retried less often after each failure", async () => {
+  checkers.bitbucket.check.mockRejectedValue(new TypeError("fetch failed"));
+  start({ tokens: BOTH_TOKENS });
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  const retryMinutes: number[] = [];
+  for (let minute = 0; minute <= 7; minute++) {
+    const callsBefore = checkers.bitbucket.check.mock.calls.length;
+    account.retryIfUnreachable(minute * 60_000);
+    if (checkers.bitbucket.check.mock.calls.length > callsBefore) retryMinutes.push(minute);
+    await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  }
+  expect(retryMinutes).toEqual([0, 1, 3, 7]);
+});
+
 test("a Bitbucket token check that could not reach Bitbucket runs again on a retry", async () => {
   checkers.bitbucket.check.mockRejectedValueOnce(new TypeError("fetch failed"));
   start({ tokens: BOTH_TOKENS });
