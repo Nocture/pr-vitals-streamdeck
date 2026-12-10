@@ -229,9 +229,9 @@ test("a press switches the XL to the PR Vitals profile", async () => {
   await press("deploy", deploy);
   await press("review", review);
   expect(switchToProfile.mock.calls).toEqual([
-    ["deck-1", "profiles/PR Vitals XL"],
-    ["deck-1", "profiles/PR Deploy XL"],
-    ["deck-1", "profiles/PR Review XL"],
+    ["deck-1", "profiles/PR Vitals - My PRs XL"],
+    ["deck-1", "profiles/PR Vitals - Deploy XL"],
+    ["deck-1", "profiles/PR Vitals - Review XL"],
   ]);
 });
 
@@ -240,7 +240,7 @@ test("a press on a Mini switches to its own profile", async () => {
   const key = appear("mine", { deviceType: DeviceType.StreamDeckMini });
   await settle();
   await press("mine", key);
-  expect(switchToProfile.mock.calls).toEqual([["deck-1", "profiles/PR Vitals Mini"]]);
+  expect(switchToProfile.mock.calls).toEqual([["deck-1", "profiles/PR Vitals - My PRs Mini"]]);
 });
 
 test("a press on a deck without a bundled profile switches nothing", async () => {

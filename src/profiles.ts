@@ -1,4 +1,5 @@
 import type { DeviceType } from "@elgato/streamdeck";
+import type { KeySettings } from "./settings";
 
 export const LIST_KINDS = ["mine", "deploy", "review"] as const;
 export type ListKind = (typeof LIST_KINDS)[number];
@@ -9,6 +10,7 @@ export type ProfileLayout = {
   rows: number;
   hasEncoders: boolean;
   slotActionUuid: string;
+  slotSettings: KeySettings;
 };
 
 // manifestName is the Name of the profile in the Profiles of the manifest. switchToProfile only finds those.
@@ -44,13 +46,17 @@ const DECKS = [
   { deviceType: STREAM_DECK_PLUS, suffix: "Plus", model: "20GBD9901", columns: 4, rows: 2, hasEncoders: true },
   { deviceType: STREAM_DECK_NEO, suffix: "Neo", model: "20GBJ9901", columns: 4, rows: 2, hasEncoders: false },
 ];
-const LIST_NAMES: Record<ListKind, string> = { mine: "PR Vitals", deploy: "PR Deploy", review: "PR Review" };
+const LIST_NAMES: Record<ListKind, string> = {
+  mine: "PR Vitals - My PRs",
+  deploy: "PR Vitals - Deploy",
+  review: "PR Vitals - Review",
+};
 
 function bundledProfilesOf(list: ListKind): Partial<Record<number, BundledProfile>> {
   return Object.fromEntries(
     DECKS.map(({ deviceType, suffix, ...keypad }) => [
       deviceType,
-      { manifestName: `profiles/${LIST_NAMES[list]} ${suffix}`, layout: { name: LIST_NAMES[list], ...keypad, slotActionUuid: SLOT_ACTION_UUIDS[list] } },
+      { manifestName: `profiles/${LIST_NAMES[list]} ${suffix}`, layout: { name: LIST_NAMES[list], ...keypad, slotActionUuid: SLOT_ACTION_UUIDS[list], slotSettings: { account: "follow" } } },
     ]),
   );
 }

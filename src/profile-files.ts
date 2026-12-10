@@ -89,7 +89,7 @@ function keyActions(idSeed: string, layout: ProfileLayout, manifest: PluginManif
         Name: actionNameOf(manifest, actionUuid),
         Plugin: plugin,
         Resources: null,
-        Settings: {},
+        Settings: key === BACK_KEY ? {} : layout.slotSettings,
         State: 0,
         States: [KEY_STATE],
         UUID: actionUuid,
