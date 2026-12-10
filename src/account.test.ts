@@ -244,7 +244,7 @@ test("an unreachable Bitbucket beside a working GitHub is retried less often aft
     const callsBefore = checkers.bitbucket.check.mock.calls.length;
     account.retryIfUnreachable(minute * 60_000);
     if (checkers.bitbucket.check.mock.calls.length > callsBefore) retryMinutes.push(minute);
-    await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+    await vi.waitFor(() => expect(account.tokenOf("bitbucket")).toEqual({ kind: "unreachable" }));
   }
   expect(retryMinutes).toEqual([0, 1, 3, 7]);
 });
@@ -256,6 +256,37 @@ test("a Bitbucket token check that could not reach Bitbucket runs again on a ret
   await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
   account.retryIfUnreachable(Date.now());
   await vi.waitFor(() => expect(account.tokenOf("bitbucket").kind).toBe("connected"));
+});
+
+test.each([
+  ["cannot reach Bitbucket again", () => Promise.reject(new TypeError("fetch failed"))],
+  ["gives an identity that finds the same Jira access", async () => ({ name: "J. Doe", siteNames: [], emails: [] })],
+])("a Bitbucket retry that %s keeps a connected Jira access and its projects", async (_, retryAnswer) => {
+  const seen: string[] = [];
+  account = new Account(checkers, () => seen.push(`${account.jira.kind} ${account.jiraAccess?.cloudId} ${account.jiraProjects}`));
+  checkers.bitbucket.check.mockRejectedValueOnce(new TypeError("fetch failed")).mockImplementationOnce(retryAnswer);
+  start({ tokens: BOTH_TOKENS, jiraToken: JIRA_TOKEN });
+  await vi.waitFor(() => expect(account.jiraProjects).toEqual(["ABC"]));
+  seen.length = 0;
+  account.retryIfUnreachable(Date.now());
+  await vi.waitFor(() => expect(checkers.bitbucket.check).toHaveBeenCalledTimes(2));
+  await vi.advanceTimersByTimeAsync(0);
+  expect([...new Set(seen)]).toEqual(["connected cloud-acme ABC"]);
+  expect(account.jiraAccess).toEqual({ cloudId: "cloud-acme", credentials: { email: "jane@example.com", token: JIRA_TOKEN } });
+});
+
+test("a new token drops the found Jira site, access and projects at once, until its check ends", async () => {
+  start({ jiraToken: JIRA_TOKEN });
+  await vi.waitFor(() => expect(account.jiraProjects).toEqual(["ABC"]));
+  account.configure({ tokens: { ...GITHUB_ONLY, github: "new-github-token" }, jiraToken: JIRA_TOKEN, typedHost: null, typedEmail: null });
+  expect([account.tokenOf("github"), account.jira, account.jiraAccess, account.jiraProjects]).toEqual([
+    { kind: "checking" },
+    { kind: "waiting", isTyped: false },
+    null,
+    null,
+  ]);
+  await vi.waitFor(() => expect(account.jiraProjects).toEqual(["ABC"]));
+  expect(account.jira).toEqual({ kind: "connected", host: "acme.atlassian.net", isTyped: false });
 });
 
 test("nothing is checked before activate", async () => {
@@ -282,13 +313,14 @@ test("an unreachable Jira is tried again at once, then after waits that double u
   for (const [index, retryMs] of retryTimesMs.entries()) {
     if (index > 0) {
       account.retryIfUnreachable(retryMs - 1);
-      expect(account.jira.kind).toBe("unreachable");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(jiraFetch).toHaveBeenCalledTimes(index + 1);
     }
     account.retryIfUnreachable(retryMs);
-    expect(account.jira.kind).toBe("waiting");
-    await vi.waitFor(() => expect(account.jira.kind).toBe("unreachable"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(jiraFetch).toHaveBeenCalledTimes(index + 2);
   }
-  expect(jiraFetch).toHaveBeenCalledTimes(retryTimesMs.length + 1);
+  expect(account.jira.kind).toBe("unreachable");
 });
 
 test("a project list that Jira refuses after the check makes the token refused, and Jira gets no more calls", async () => {

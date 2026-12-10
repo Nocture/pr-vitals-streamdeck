@@ -1,5 +1,6 @@
 import streamDeck from "@elgato/streamdeck";
 import { fetchCloudId, fetchProjectKeys, JiraUnauthorizedError, testJiraCredentials } from "./jira/client";
+import { isSameAccess } from "./jira/statuses";
 import type { JiraAccess, JiraCredentials } from "./jira/types";
 import { messageOf } from "./log";
 import { type Host, HOST_NAMES, HOSTS } from "./prs/pull-request";
@@ -80,6 +81,8 @@ export class Account {
   private readonly answers = new Map<Host, { token: string; answer: Promise<TokenAnswer> }>();
   private readonly tokenStates: Record<Host, TokenState> = { github: { kind: "checking" }, bitbucket: { kind: "checking" } };
   private jiraState: JiraState = { kind: "waiting", isTyped: false };
+  // The identities that the last Jira search used. A kept answer gives the same object, so a new object is a new answer.
+  private searchedIdentities: Identity[] | null = null;
   private currentAccess: JiraAccess | null = null;
   private projects: string[] | null = null;
   private projectsCheckedMs: number | null = null;
@@ -132,13 +135,13 @@ export class Account {
     this.resetRetryWait();
     if (!this.isActive) return;
     if (isTyping) this.checkAfterTyping();
-    else void this.check();
+    else this.checkChangedInput();
   }
 
   activate(): void {
     if (this.isActive) return;
     this.isActive = true;
-    if (this.isConfigured) void this.check();
+    if (this.isConfigured) this.checkChangedInput();
   }
 
   // The wait before the next retry doubles after each retry, up to RETRY_MAX_WAIT_MS.
@@ -167,23 +170,35 @@ export class Account {
     void this.loadProjects(access, nowMs);
   }
 
-  private async check(): Promise<void> {
+  // The found Jira site and access belong to the old input, so they go before the check starts.
+  private checkChangedInput(): void {
     this.stopTypingWait();
+    this.searchedIdentities = null;
+    this.setJira({ kind: "waiting", isTyped: this.input.typedHost !== null }, null);
+    void this.check();
+  }
+
+  // Asks each token that has no answer. The Jira search runs again only when a host gave a new identity or Jira was
+  // unreachable. A retry keeps the found Jira site, access and projects until the search has a new answer.
+  private async check(): Promise<void> {
     const generation = ++this.generation;
     const input = this.input;
-    this.setJira({ kind: "waiting", isTyped: input.typedHost !== null }, null);
     const identities = await this.checkTokens(input.tokens);
     if (generation !== this.generation || identities.length === 0) return;
-    const { state, access } = await findJira(input, identities, (host) => this.cloudIdOf(host));
-    if (generation !== this.generation) return;
-    this.setJira(state, access);
+    if (this.jiraState.kind === "unreachable" || !isSameList(identities, this.searchedIdentities)) {
+      const { state, access } = await findJira(input, identities, (host) => this.cloudIdOf(host));
+      if (generation !== this.generation) return;
+      this.searchedIdentities = identities;
+      this.setJira(state, access);
+    }
     if (!this.isUnreachable) this.resetRetryWait();
-    if (access !== null) await this.loadProjects(access, Date.now());
+    const access = this.currentAccess;
+    if (access !== null && this.projectsCheckedMs === null) await this.loadProjects(access, Date.now());
   }
 
   private checkAfterTyping(): void {
     this.stopTypingWait();
-    this.typingTimer = setTimeout(() => void this.check(), TYPING_SETTLE_MS);
+    this.typingTimer = setTimeout(() => this.checkChangedInput(), TYPING_SETTLE_MS);
   }
 
   private stopTypingWait(): void {
@@ -272,7 +287,7 @@ export class Account {
 
   private setJira(state: JiraState, access: JiraAccess | null): void {
     this.jiraState = state;
-    if (access !== this.currentAccess) {
+    if (!isSameAccess(access, this.currentAccess)) {
       this.currentAccess = access;
       this.projects = null;
       this.projectsCheckedMs = null;
@@ -287,6 +302,10 @@ export class Account {
       streamDeck.logger.warn(`Account change failed: ${messageOf(error)}`);
     }
   }
+}
+
+function isSameList<T>(first: T[], second: T[] | null): boolean {
+  return second !== null && first.length === second.length && first.every((item, index) => item === second[index]);
 }
 
 function tokenStateOf(answer: TokenAnswer): TokenState {
