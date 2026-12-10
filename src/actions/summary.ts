@@ -47,7 +47,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   override async onKeyUp(ev: KeyUpEvent<KeySettings>): Promise<void> {
     const face = this.face();
     if (face.kind === "token") {
-      await warnOnFailure(streamDeck.system.openUrl(this.status.tokenPageOf(face.face)), "Opening the link");
+      await warnOnFailure(streamDeck.system.openUrl(this.status.tokenPageOf("github", face.face)), "Opening the link");
       return;
     }
     const { device } = ev.action;

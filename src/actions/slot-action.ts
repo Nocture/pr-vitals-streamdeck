@@ -137,7 +137,7 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
       case "nothingToReview":
         return this.status.listUrl("review");
       case "token":
-        return this.status.tokenPageOf(face.face);
+        return this.status.tokenPageOf("github", face.face);
       case "noData":
       case "empty":
         return null;

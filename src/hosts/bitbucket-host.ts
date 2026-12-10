@@ -45,7 +45,6 @@ export class BitbucketHost implements HostSource {
     this.token = token;
     this.defaultBranches.useToken(token);
     this.poller.setToken(token);
-    this.poller.setWorkspaceChoices(this.sourceChoices);
     this.reviews.setToken(token);
     this.reviews.poke();
   }

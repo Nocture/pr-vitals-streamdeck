@@ -1,10 +1,28 @@
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
+import {
+  bitbucketFetch,
+  bitbucketPullRequest,
+  isRepositoryListUrl,
+  isRepositoryUrl,
+  isReviewListUrl,
+  listBody,
+  type OtherFetch,
+  repositoriesBody,
+  repositoryBody,
+  reviewListBody,
+} from "./bitbucket/test-support";
+import { TOKEN_PAGE_URL as BITBUCKET_TOKEN_PAGE_URL } from "./bitbucket/token-pages";
 import type { PullRequest } from "./prs/pull-request";
+import type { ListState } from "./prs/list-state";
 import { FRAME_MS } from "./frame-timer";
+import { REVIEW_REQUESTS_URL } from "./github/pages";
 import { MY_PRS_SEARCH, REVIEW_SEARCH } from "./github/query";
 import { JIRA_INTERVAL_MS, JIRA_NEW_TICKET_WAIT_MS } from "./jira/statuses";
 import { POLL_INTERVAL_MS } from "./hosts/github-poller";
+import { MIN_SCAN_INTERVAL_MS } from "./hosts/review-scanner";
 import { APPEAR_SETTLE_MS, PrStatus, type StatusView } from "./pr-status";
+import { TOKENS_DOC_URL } from "./product";
+import { PULSE_MS } from "./prs/failure-clock";
 import { githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock } from "./test-support";
 
 vi.mock("@elgato/streamdeck", async () => (await import("./test-support")).streamDeckMock);
@@ -13,27 +31,111 @@ function createView(isAnimating: boolean) {
   return { hasVisibleKeys: () => true, isAnimating: () => isAnimating, redraw: vi.fn(async () => {}) } satisfies StatusView;
 }
 
-const { setGlobalSettings } = streamDeckMock.default.settings;
+const { setGlobalSettings, onDidReceiveGlobalSettings } = streamDeckMock.default.settings;
 const TOKEN = "ghp_secret";
+const BITBUCKET_TOKEN = "ATATT_secret";
+const BOTH_TOKENS = { githubToken: TOKEN, bitbucketToken: BITBUCKET_TOKEN };
+const BITBUCKET_API_HOST = "api.bitbucket.org";
+const BITBUCKET_DASHBOARD_URL = "https://bitbucket.org/dashboard/pullrequests";
+const GITHUB_REPOS_URL = "https://api.github.com/repos/";
+const JIRA_SITES = { "acme.atlassian.net": "cloud-1" };
+const RETRY_AFTER_SECONDS = 600;
 
 function savedSettings(call = -1) {
   return setGlobalSettings.mock.calls.at(call)?.[0] as Record<string, unknown>;
 }
 
 const NEW_REPO_PR = prNode({ repository: { name: "mobile-app", owner: { login: "acme" } } });
+const FAILED_NODE = prNode({
+  statusCheckRollup: {
+    state: "FAILURE",
+    contexts: { checkRunCountsByState: [{ state: "SUCCESS", count: 9 }, { state: "FAILURE", count: 1 }], statusContextCountsByState: [] },
+  },
+});
+const BITBUCKET_PR = bitbucketPullRequest({
+  number: 77,
+  title: "XYZ-77 Checkout: saved cards",
+  url: "https://bitbucket.org/acme/webshop/pull-requests/77",
+  createdAt: "2026-11-12T10:00:00Z",
+  sourceBranch: "XYZ-77-saved-cards",
+  repository: "webshop",
+});
+const UNAUTHORIZED = () => json(401, { type: "error", error: { message: "Token is invalid" } });
 
 let searchFetch: Mock<SearchFetch>;
 
-async function startStatus(settings: object, pr: object = NEW_REPO_PR, view = createView(false)) {
+function prsOf(state: ListState): PullRequest[] {
+  return state.kind === "ready" ? state.prs : [];
+}
+
+function hostsAndNumbers(state: ListState): [string, number][] {
+  return prsOf(state).map((pr) => [pr.host, pr.number]);
+}
+
+// The fake GitHub answers each search with the nodes, and each repo with the default branch main.
+function githubAnswers(nodes: object[], issueCount = nodes.length): SearchFetch {
+  return (url) => (url.startsWith(GITHUB_REPOS_URL) ? json(200, { default_branch: "main" }) : json(200, searchBody(nodes, issueCount)));
+}
+
+// The fake Bitbucket lists the pull requests in each workspace, has the default branch main, and has no review request.
+function bitbucketAnswers(prs: PullRequest[], size = prs.length): OtherFetch {
+  return (url) => {
+    if (isRepositoryUrl(url)) return json(200, repositoryBody("main"));
+    if (isRepositoryListUrl(url)) return json(200, repositoriesBody(["webshop"]));
+    if (isReviewListUrl(url)) return json(200, reviewListBody([]));
+    return json(200, listBody(prs, size));
+  };
+}
+
+// Jira knows the projects ABC and XYZ and resolves no ticket. Each bulk call adds its tickets to bulkTickets.
+function withJira(other: SearchFetch, bulkTickets: string[][] = []): SearchFetch {
+  return (url, init) => {
+    if (url.endsWith("/issue/bulkfetch")) {
+      bulkTickets.push(JSON.parse(String(init.body)).issueIdsOrKeys);
+      return json(200, { issues: [] });
+    }
+    if (url.includes("/project/search")) return json(200, { values: [{ key: "ABC" }, { key: "XYZ" }], isLast: true });
+    if (url.endsWith("/statuscategory")) return json(200, []);
+    return other(url, init);
+  };
+}
+
+type HostsOptions = { workspaces?: string[]; jiraSites?: Record<string, string> };
+
+// One fake fetch for both hosts: an address of the Bitbucket API goes to the fake Bitbucket, every other one to the
+// fake GitHub, which also answers the tenant_info of the Jira sites.
+function stubHosts(github: SearchFetch, bitbucket: OtherFetch, { workspaces, jiraSites }: HostsOptions = {}): Mock<OtherFetch> {
+  const fakeGitHub = githubFetch(github, { jiraSites });
+  const fakeBitbucket = bitbucketFetch(bitbucket, { workspaces });
+  const fetchSpy = vi.fn<OtherFetch>((url, init) => (new URL(url).host === BITBUCKET_API_HOST ? fakeBitbucket(url, init) : fakeGitHub(url, init)));
+  vi.stubGlobal("fetch", fetchSpy);
+  return fetchSpy;
+}
+
+function bitbucketCallCount(fetchSpy: Mock<OtherFetch>): number {
+  return fetchSpy.mock.calls.filter(([url]) => new URL(url).host === BITBUCKET_API_HOST).length;
+}
+
+async function startWith(settings: object, view: StatusView = createView(false), { showsReviews = false } = {}): Promise<PrStatus> {
   stage.globalSettings = settings;
-  searchFetch = vi.fn<SearchFetch>(async () => json(200, searchBody([pr])));
-  vi.stubGlobal("fetch", githubFetch(searchFetch));
   const status = new PrStatus();
   status.addView(view);
+  if (showsReviews) status.addReviewView(view);
   status.keysChanged();
   await status.start();
   await vi.advanceTimersByTimeAsync(0);
   return status;
+}
+
+async function startStatus(settings: object, pr: object = NEW_REPO_PR, view = createView(false)) {
+  searchFetch = vi.fn<SearchFetch>(async () => json(200, searchBody([pr])));
+  vi.stubGlobal("fetch", githubFetch(searchFetch));
+  return startWith(settings, view);
+}
+
+function receiveSettings(settings: object): void {
+  const [listener] = onDidReceiveGlobalSettings.mock.lastCall ?? [];
+  (listener as (ev: { settings: object }) => void)({ settings });
 }
 
 beforeEach(() => {
@@ -68,7 +170,7 @@ test("a new repo gets a free colour that is saved", async () => {
 
 test("a saved colour survives a restart", async () => {
   const status = await startStatus({ githubToken: TOKEN, repoColors: { billing: "#38bdf8" } }, prNode());
-  const pr = (status.snapshot as { prs: PullRequest[] }).prs[0];
+  const [pr] = prsOf(status.listState("mine", "all"));
   expect(status.viewOf(pr).repoColor).toBe("#38bdf8");
 });
 
@@ -118,11 +220,24 @@ test.each([
   ["conflicts", { reviewDecision: "APPROVED", mergeStateStatus: "DIRTY" }],
 ])("a notice replaces the review problem: %s", async (problem, review) => {
   const status = await startStatus({ githubToken: TOKEN }, prNode(review));
-  const pr = (status.snapshot as { prs: PullRequest[] }).prs[0];
+  const [pr] = prsOf(status.listState("mine", "all"));
   expect(status.viewOf(pr).problem).toBe(problem);
   searchFetch.mockRejectedValue(new TypeError("fetch failed"));
   await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL_MS);
   expect(status.viewOf(pr).problem).toBe("offline 2m");
+});
+
+test("an offline notice of one host shows on the pull requests of that host only", async () => {
+  const github = vi.fn(githubAnswers([prNode()]));
+  stubHosts(github, bitbucketAnswers([BITBUCKET_PR]));
+  const status = await startWith(BOTH_TOKENS);
+  github.mockRejectedValue(new TypeError("fetch failed"));
+  await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL_MS);
+  const prs = prsOf(status.listState("mine", "all"));
+  expect(prs.map((pr) => [pr.host, status.viewOf(pr).problem])).toEqual([
+    ["bitbucket", null],
+    ["github", "offline 2m"],
+  ]);
 });
 
 test("a page of keys that appears at once is drawn once", async () => {
@@ -142,23 +257,166 @@ test("the Deploy list holds approved PRs into the default branch", async () => {
   const approved = { reviewDecision: "APPROVED", mergeStateStatus: "CLEAN" };
   const intoMaster = prNode({ ...approved, number: 1, baseRefName: "master" });
   const intoMain = prNode({ ...approved, number: 2, baseRefName: "main" });
-  stage.globalSettings = { githubToken: TOKEN };
   vi.stubGlobal(
     "fetch",
-    githubFetch((url) =>
-      url.startsWith("https://api.github.com/repos/") ? json(200, { default_branch: "master" }) : json(200, searchBody([intoMaster, intoMain])),
-    ),
+    githubFetch((url) => (url.startsWith(GITHUB_REPOS_URL) ? json(200, { default_branch: "master" }) : json(200, searchBody([intoMaster, intoMain])))),
   );
-  const status = new PrStatus();
-  status.addView(createView(false));
-  status.keysChanged();
-  await status.start();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(status.deployPrs().map((pr) => pr.number)).toEqual([1]);
+  const status = await startWith({ githubToken: TOKEN });
+  expect(prsOf(status.listState("deploy", "all")).map((pr) => pr.number)).toEqual([1]);
+});
+
+test("My PRs for all accounts holds the pull requests of both hosts, newest created first, and the sum of their counts", async () => {
+  stubHosts(githubAnswers([prNode()], 7), bitbucketAnswers([BITBUCKET_PR], 3));
+  const status = await startWith(BOTH_TOKENS);
+  const state = status.listState("mine", "all");
+  expect(state).toMatchObject({ kind: "ready", totalCount: 10, notices: [] });
+  expect(hostsAndNumbers(state)).toEqual([
+    ["bitbucket", 77],
+    ["github", 10342],
+  ]);
+});
+
+test("Deploy for all accounts puts a ready Bitbucket pull request before a newer GitHub one that is behind", async () => {
+  const behind = prNode({ reviewDecision: "APPROVED", mergeStateStatus: "BEHIND", createdAt: "2026-11-20T10:00:00Z" });
+  const ready = { ...BITBUCKET_PR, reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", rollupState: "SUCCESS", finishedChecks: 10 } as const;
+  stubHosts(githubAnswers([behind]), bitbucketAnswers([ready]));
+  const status = await startWith(BOTH_TOKENS);
+  expect(hostsAndNumbers(status.listState("deploy", "all"))).toEqual([
+    ["bitbucket", 77],
+    ["github", 10342],
+  ]);
+});
+
+test("with only a GitHub token, My PRs for all accounts is the GitHub list without a notice, and Bitbucket gets no call", async () => {
+  const fetchSpy = stubHosts(githubAnswers([prNode()]), bitbucketAnswers([BITBUCKET_PR]));
+  const status = await startWith({ githubToken: TOKEN }, createView(false), { showsReviews: true });
+  await vi.advanceTimersByTimeAsync(2 * MIN_SCAN_INTERVAL_MS);
+  expect(status.listState("mine", "all")).toEqual({
+    kind: "ready",
+    prs: [expect.objectContaining({ host: "github", number: 10342 })],
+    totalCount: 1,
+    notices: [],
+  });
+  expect(bitbucketCallCount(fetchSpy)).toBe(0);
+});
+
+test("a key for Bitbucket without a Bitbucket token shows the missing token of Bitbucket", async () => {
+  stubHosts(githubAnswers([prNode()]), bitbucketAnswers([BITBUCKET_PR]));
+  const status = await startWith({ githubToken: TOKEN });
+  expect(status.listState("mine", "bitbucket")).toEqual({ kind: "token", host: "bitbucket", face: "missing" });
+});
+
+test("without a token, a key for all accounts shows the missing token of no host", async () => {
+  stubHosts(githubAnswers([]), bitbucketAnswers([]));
+  const status = await startWith({});
+  expect(status.listState("mine", "all")).toEqual({ kind: "token", host: null, face: "missing" });
+});
+
+test.each([
+  ["both tokens", BOTH_TOKENS, ["github", "bitbucket"], null, true],
+  ["only a Bitbucket token", { bitbucketToken: BITBUCKET_TOKEN }, ["bitbucket"], "bitbucket", false],
+  ["no token", {}, [], null, false],
+])("with %s, the set-up hosts give the cap of a key for all accounts and the host names", async (_, settings, hosts, cap, isNamed) => {
+  stubHosts(githubAnswers([]), bitbucketAnswers([]));
+  const status = await startWith(settings);
+  expect({ hosts: status.setUpHosts(), cap: status.capFor("all"), isNamed: status.isHostNamed() }).toEqual({ hosts, cap, isNamed });
+});
+
+test("a key for one host has the cap of that host, also before its token is added", async () => {
+  stubHosts(githubAnswers([]), bitbucketAnswers([]));
+  const status = await startWith({ githubToken: TOKEN });
+  expect([status.capFor("github"), status.capFor("bitbucket")]).toEqual(["github", "bitbucket"]);
+});
+
+test.each([
+  ["both tokens and all accounts", BOTH_TOKENS, "all", [REVIEW_REQUESTS_URL, BITBUCKET_DASHBOARD_URL]],
+  ["both tokens and Bitbucket", BOTH_TOKENS, "bitbucket", [BITBUCKET_DASHBOARD_URL]],
+  ["no token and all accounts", {}, "all", []],
+] as const)("with %s, the Review list opens one page per set-up host", async (_, settings, choice, urls) => {
+  stubHosts(githubAnswers([]), bitbucketAnswers([]));
+  const status = await startWith(settings);
+  expect(status.listUrls("review", choice)).toEqual(urls);
+});
+
+test.each([
+  ["a token face without a host", null, "missing", TOKENS_DOC_URL],
+  ["an expired Bitbucket token face", "bitbucket", "expired", BITBUCKET_TOKEN_PAGE_URL],
+] as const)("%s opens its token page", (_, host, face, url) => {
+  expect(new PrStatus().tokenPageOf(host, face)).toBe(url);
+});
+
+test("a 401 of Bitbucket after a good poll leaves the GitHub list as it was, and all accounts show the Bitbucket token notice", async () => {
+  const bitbucket = vi.fn(bitbucketAnswers([BITBUCKET_PR]));
+  stubHosts(githubAnswers([prNode()]), bitbucket);
+  const status = await startWith(BOTH_TOKENS);
+  const githubBefore = status.listState("mine", "github");
+  expect(hostsAndNumbers(githubBefore)).toEqual([["github", 10342]]);
+  bitbucket.mockImplementation(UNAUTHORIZED);
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+  expect(status.listState("mine", "github")).toEqual(githubBefore);
+  expect(status.listState("mine", "all")).toEqual({
+    kind: "ready",
+    prs: prsOf(githubBefore),
+    totalCount: 1,
+    notices: [{ host: "bitbucket", kind: "token", face: "expired" }],
+  });
+});
+
+test("the same owner, repo and number on both hosts are two pull requests, and a failed pipeline pulses only its own", async () => {
+  const passing = bitbucketPullRequest({ rollupState: "SUCCESS", finishedChecks: 10 });
+  const failed = bitbucketPullRequest({ rollupState: "FAILURE" });
+  const bitbucket = vi.fn(bitbucketAnswers([passing]));
+  stubHosts(githubAnswers([FAILED_NODE]), bitbucket);
+  const status = await startWith(BOTH_TOKENS);
+  await vi.advanceTimersByTimeAsync(PULSE_MS - POLL_INTERVAL_MS);
+  bitbucket.mockImplementation(bitbucketAnswers([failed]));
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+  const prs = prsOf(status.listState("mine", "all"));
+  expect(prs.map((pr) => [pr.host, pr.owner, pr.repository, pr.number, status.isPulsing(pr)])).toEqual([
+    ["github", "acme", "billing", 10342, false],
+    ["bitbucket", "acme", "billing", 10342, true],
+  ]);
+});
+
+test("a Bitbucket pause leaves GitHub updating every 60 s, and all accounts show the pause of Bitbucket", async () => {
+  const github = vi.fn(githubAnswers([prNode()]));
+  const bitbucket = vi.fn(bitbucketAnswers([BITBUCKET_PR]));
+  stubHosts(github, bitbucket);
+  const status = await startWith(BOTH_TOKENS);
+  const firstPollMs = Date.now();
+  github.mockImplementation(githubAnswers([prNode({ number: 10343, createdAt: "2026-11-13T10:00:00Z" }), prNode()]));
+  bitbucket.mockImplementation(() => json(429, {}, { "Retry-After": String(RETRY_AFTER_SECONDS) }));
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+  const state = status.listState("mine", "all");
+  expect(hostsAndNumbers(state)).toEqual([
+    ["github", 10343],
+    ["bitbucket", 77],
+    ["github", 10342],
+  ]);
+  const pausedUntilMs = firstPollMs + POLL_INTERVAL_MS + RETRY_AFTER_SECONDS * 1_000;
+  expect(state).toMatchObject({ notices: [{ host: "bitbucket", kind: "paused", untilMs: pausedUntilMs, updatedMs: firstPollMs }] });
+});
+
+test("an emptied Bitbucket token takes its pull requests out of the lists at once, and Bitbucket gets no more calls", async () => {
+  const fetchSpy = stubHosts(githubAnswers([prNode()]), bitbucketAnswers([BITBUCKET_PR]));
+  const status = await startWith(BOTH_TOKENS, createView(false), { showsReviews: true });
+  expect(hostsAndNumbers(status.listState("mine", "all"))).toEqual([
+    ["bitbucket", 77],
+    ["github", 10342],
+  ]);
+  receiveSettings({ ...BOTH_TOKENS, bitbucketToken: " " });
+  expect(status.listState("mine", "all")).toEqual({
+    kind: "ready",
+    prs: [expect.objectContaining({ host: "github", number: 10342 })],
+    totalCount: 1,
+    notices: [],
+  });
+  const callsBefore = bitbucketCallCount(fetchSpy);
+  await vi.advanceTimersByTimeAsync(2 * MIN_SCAN_INTERVAL_MS);
+  expect(bitbucketCallCount(fetchSpy)).toBe(callsBefore);
 });
 
 test("with only the two tokens, a resolved Jira ticket redraws the keys with the tick", async () => {
-  stage.globalSettings = { githubToken: TOKEN, jiraToken: "jira-secret" };
   const closed = { key: "ABC-20415", fields: { status: { name: "Closed", statusCategory: { key: "done" } } } };
   vi.stubGlobal(
     "fetch",
@@ -169,15 +427,16 @@ test("with only the two tokens, a resolved Jira ticket redraws the keys with the
         if (url.endsWith("/statuscategory")) return json(200, []);
         return json(200, searchBody([prNode()]));
       },
-      { jiraSites: { "acme.atlassian.net": "cloud-1" } },
+      { jiraSites: JIRA_SITES },
     ),
   );
+  stage.globalSettings = { githubToken: TOKEN, jiraToken: "jira-secret" };
   const status = new PrStatus();
   const resolvedAtRedraw: boolean[] = [];
   const view = createView(false);
   view.redraw.mockImplementation(async () => {
-    const { snapshot } = status;
-    if (snapshot.kind === "ready") resolvedAtRedraw.push(status.viewOf(snapshot.prs[0]).isTicketResolved);
+    const [pr] = prsOf(status.listState("mine", "all"));
+    if (pr !== undefined) resolvedAtRedraw.push(status.viewOf(pr).isTicketResolved);
   });
   status.addView(view);
   status.keysChanged();
@@ -188,25 +447,20 @@ test("with only the two tokens, a resolved Jira ticket redraws the keys with the
 });
 
 test("a Jira token that Jira refuses after its check shows as refused, and Jira gets no more status calls", async () => {
-  stage.globalSettings = { githubToken: TOKEN, jiraToken: "jira-secret" };
   const otherFetch = vi.fn<SearchFetch>((url) => {
     if (url.endsWith("/issue/bulkfetch")) return json(401, {});
     if (url.includes("/project/search")) return json(200, { values: [{ key: "ABC" }], isLast: true });
     if (url.endsWith("/statuscategory")) return json(200, []);
     return json(200, searchBody([prNode()]));
   });
-  vi.stubGlobal("fetch", githubFetch(otherFetch, { jiraSites: { "acme.atlassian.net": "cloud-1" } }));
-  const status = new PrStatus();
-  status.addView(createView(false));
-  status.keysChanged();
-  await status.start();
+  vi.stubGlobal("fetch", githubFetch(otherFetch, { jiraSites: JIRA_SITES }));
+  const status = await startWith({ githubToken: TOKEN, jiraToken: "jira-secret" });
   await vi.advanceTimersByTimeAsync(JIRA_INTERVAL_MS);
   expect(status.accountView().jira).toEqual({ kind: "refused", host: "acme.atlassian.net", isTyped: false, reason: "expired" });
   expect(otherFetch.mock.calls.filter(([url]) => url.endsWith("/issue/bulkfetch"))).toHaveLength(1);
 });
 
 test("a review request gets the Jira tick and a colour for its repo", async () => {
-  stage.globalSettings = { githubToken: TOKEN, jiraToken: "jira-secret" };
   const toReview = prNode({ number: 77, title: "XYZ-77 Their change", repository: { name: "shop", owner: { login: "acme" } } });
   const closed = { key: "XYZ-77", fields: { status: { name: "Closed", statusCategory: { key: "done" } } } };
   vi.stubGlobal(
@@ -222,19 +476,33 @@ test("a review request gets the Jira tick and a colour for its repo", async () =
         const search: string = JSON.parse(String(init.body)).variables?.search ?? "";
         return json(200, searchBody(search.startsWith(REVIEW_SEARCH) ? [toReview] : [prNode()]));
       },
-      { jiraSites: { "acme.atlassian.net": "cloud-1" } },
+      { jiraSites: JIRA_SITES },
     ),
   );
-  const status = new PrStatus();
-  const view = createView(false);
-  status.addView(view);
-  status.addReviewView(view);
-  status.keysChanged();
-  await status.start();
+  const status = await startWith({ githubToken: TOKEN, jiraToken: "jira-secret" }, createView(false), { showsReviews: true });
   await vi.advanceTimersByTimeAsync(APPEAR_SETTLE_MS);
   // The review ticket is new after the first Jira call, so Jira is asked again after the wait for new tickets.
   await vi.advanceTimersByTimeAsync(JIRA_NEW_TICKET_WAIT_MS);
-  const review = status.reviewSnapshot;
-  expect(review.kind === "ready" && status.viewOf(review.prs[0]).isTicketResolved).toBe(true);
+  const [pr] = prsOf(status.listState("review", "all"));
+  expect(status.viewOf(pr).isTicketResolved).toBe(true);
   expect(Object.keys(savedSettings().repoColors as object)).toContain("shop");
+});
+
+test("the tickets of both hosts go out in one Jira call", async () => {
+  const bulkTickets: string[][] = [];
+  stubHosts(withJira(githubAnswers([prNode()]), bulkTickets), bitbucketAnswers([BITBUCKET_PR]), { jiraSites: JIRA_SITES });
+  await startWith({ ...BOTH_TOKENS, jiraToken: "jira-secret" });
+  await vi.advanceTimersByTimeAsync(JIRA_NEW_TICKET_WAIT_MS);
+  expect(bulkTickets.at(-1)).toEqual(["ABC-20415", "XYZ-77"]);
+});
+
+test("a Jira site found through Bitbucket stays connected after Bitbucket refuses its token", async () => {
+  const bitbucket = vi.fn(bitbucketAnswers([BITBUCKET_PR]));
+  stubHosts(withJira(githubAnswers([prNode()])), bitbucket, { workspaces: ["webshop"], jiraSites: { "webshop.atlassian.net": "cloud-1" } });
+  const status = await startWith({ ...BOTH_TOKENS, jiraToken: "jira-secret" });
+  expect(status.accountView().jira).toEqual({ kind: "connected", host: "webshop.atlassian.net", isTyped: false });
+  bitbucket.mockImplementation(UNAUTHORIZED);
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+  expect(status.listState("mine", "bitbucket")).toEqual({ kind: "token", host: "bitbucket", face: "expired" });
+  expect(status.accountView().jira.kind).toBe("connected");
 });

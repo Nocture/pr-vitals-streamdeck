@@ -223,6 +223,18 @@ test.each([
   expect(account.tokenOf("bitbucket")).toEqual(problem);
 });
 
+test("a refused token that is cleared and pasted back is checked again", async () => {
+  checkers.bitbucket.check.mockRejectedValueOnce(new Error("401"));
+  checkers.bitbucket.problemOf.mockReturnValue({ kind: "refused", message: "The token is refused." });
+  start({ tokens: BOTH_TOKENS });
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  expect(account.tokenOf("bitbucket").kind).toBe("refused");
+  account.configure({ tokens: GITHUB_ONLY, jiraToken: null, typedHost: null, typedEmail: null });
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  account.configure({ tokens: BOTH_TOKENS, jiraToken: null, typedHost: null, typedEmail: null });
+  await vi.waitFor(() => expect(account.tokenOf("bitbucket")).toEqual({ kind: "connected", name: "J. Doe", email: "work@example.com" }));
+});
+
 test("an unreachable Bitbucket beside a working GitHub is retried less often after each failure", async () => {
   checkers.bitbucket.check.mockRejectedValue(new TypeError("fetch failed"));
   start({ tokens: BOTH_TOKENS });

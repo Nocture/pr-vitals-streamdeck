@@ -208,9 +208,10 @@ export class Account {
   }
 
   // Returns the identity, or null when the token is missing or does not work. A host is asked once per token.
-  // Only a retry asks again, about a token that could not be reached.
+  // Only a retry asks again, about a token that could not be reached. A cleared token loses its answer, so it is asked again.
   private async checkToken(host: Host, token: string | null): Promise<Identity | null> {
     if (token === null) {
+      this.answers.delete(host);
       this.setToken(host, { kind: "noToken" });
       return null;
     }
