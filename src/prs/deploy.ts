@@ -1,5 +1,5 @@
 import type { PullRequest } from "./pull-request";
-import { isReadyState, pipelineOf, reviewOf } from "./derive";
+import { isReadyState, pipelineOf, reviewOf, sortMyPrs } from "./derive";
 
 const FALLBACK_DEFAULT_BRANCHES = ["main", "master"];
 
@@ -21,4 +21,9 @@ export function deployList(
 ): PullRequest[] {
   const deployable = prs.filter((pr) => isDeployable(pr, defaultBranchOf(pr)));
   return [...deployable.filter(isReady), ...deployable.filter((pr) => !isReady(pr))];
+}
+
+export function orderDeploy(prs: PullRequest[]): PullRequest[] {
+  const newestFirst = sortMyPrs(prs);
+  return [...newestFirst.filter(isReady), ...newestFirst.filter((pr) => !isReady(pr))];
 }

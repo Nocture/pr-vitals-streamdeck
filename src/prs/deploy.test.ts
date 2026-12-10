@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { pullRequest } from "../test-support";
-import { deployList, isDeployable } from "./deploy";
+import { deployList, isDeployable, orderDeploy } from "./deploy";
 
 const approved = { reviewDecision: "APPROVED", mergeStateStatus: "CLEAN" } as const;
 
@@ -29,5 +29,21 @@ describe("deployList", () => {
     const list = deployList([behindNewest, readyNewer, runningOlder, readyOlder, notDeployable], () => "main");
 
     expect(list.map((pr) => pr.number)).toEqual([2, 4, 1, 3]);
+  });
+});
+
+describe("orderDeploy", () => {
+  test("a ready PR comes before a newer one that is not ready", () => {
+    const readyOlder = pullRequest({ ...approved, number: 1, rollupState: "SUCCESS", createdAt: "2026-11-10T10:00:00Z" });
+    const runningNewer = pullRequest({ ...approved, number: 2, rollupState: "PENDING", createdAt: "2026-11-12T10:00:00Z" });
+
+    expect(orderDeploy([runningNewer, readyOlder]).map((pr) => pr.number)).toEqual([1, 2]);
+  });
+
+  test("PRs of the same readiness come newest first", () => {
+    const older = pullRequest({ ...approved, number: 1, rollupState: "SUCCESS", createdAt: "2026-11-10T10:00:00Z" });
+    const newer = pullRequest({ ...approved, number: 2, rollupState: "SUCCESS", createdAt: "2026-11-12T10:00:00Z" });
+
+    expect(orderDeploy([older, newer]).map((pr) => pr.number)).toEqual([2, 1]);
   });
 });
