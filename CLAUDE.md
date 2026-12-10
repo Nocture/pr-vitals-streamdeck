@@ -76,11 +76,14 @@ path on Windows and on macOS.
 1. `SettingsStore` loads the global settings. `PrStatus.settingsChanged()` gives each host its token and its
    source choices, and gives the `Account` the tokens and the typed Jira site and email. The first visible key, or
    an open settings page, activates the `Account`. Its Jira access goes to `JiraStatuses` in `accountChanged()`.
-2. Each host polls on its own, and only while a visible key shows it: the `shownChoices()` of the views. GitHub asks
+2. Each host polls on its own, and only while a visible key shows it: the `shownChoices()` of the views. The one
+   exception is the token check, which the first visible key that shows data runs for each set-up host. GitHub asks
    with one GraphQL search every 60 s. Bitbucket makes one list call for each workspace, and polls less often when
    that costs more than its call budget per hour. While a Review key or slot shows a host, the host also reads the
-   review requests into its `ReviewSnapshot`. A Back key does not count. A `PrSnapshot` is `noToken`, `tokenProblem`, `waiting` or `ready`. A `waiting` or
-   `ready` snapshot can carry an `issue`: `offline` or `rateLimited`.
+   review requests into its `ReviewSnapshot`. A Back key does not count. A `PrSnapshot` is `noToken`,
+   `tokenProblem`, `waiting` or `ready`. A `waiting` or `ready` snapshot can carry an `issue`: `offline` or
+   `rateLimited`. The Bitbucket review scan has its own limit: 40 calls at once, then 200 per hour, and a scan at
+   most every 5 minutes.
 3. `PrStatus.snapshotChanged()` runs when either host changes. It keeps the last ready My PRs of each host, updates
    the failure clock of each ready host, the repo colours, the default branches (once per repo), the Jira projects
    (`Account.refreshProjects`) and the Jira statuses. Then it redraws every view and sends the account view to an
@@ -91,25 +94,36 @@ path on Windows and on macOS.
 
 ### Facts that need more than one file to see
 
-- A slot key has no settings. Its pull request comes from its position: `SlotAction` sorts the visible keys by
-  device, row and column, and gives the list to them in that order. A key in a multi-action takes no slot.
+- A summary key and a slot key have one setting, `account` (`KeySettings`, read with `keyAccountOf`): a host, `all`
+  or, for a slot, `follow`. The settings page writes it. The bundled profiles set `{"account":"follow"}` in every
+  slot. A missing or unknown value means `all`.
+- A slot key takes its pull request from its position. `SlotAction` makes one group for each account that its
+  visible keys show. A follow key counts with the account that it shows now, and a key for all accounts with one
+  set-up host counts with that host (`capFor`). Each group sorts its keys by device, row and column, and fills
+  them from the start of the list of its account. A key in a multi-action takes no slot.
+- A summary key draws its own `account`. A press saves that choice in `openedAccounts` (by device and list) with
+  `PrStatus.rememberOpened`. A follow key reads the saved choice with `accountFor`, and the Back key names the host
+  of the follow keys on its deck. Only the plugin writes `openedAccounts`.
 - All settings are global (`GlobalSettings` in `src/settings.ts`). The settings page writes most fields itself.
-  The plugin alone writes `repoColors`, `ownerChoices` (GitHub) and `workspaceChoices` (Bitbucket), and
-  `SettingsStore` puts them back when another write drops them. The tokens are `githubToken` and `bitbucketToken`.
+  The plugin alone writes `repoColors`, `ownerChoices` (GitHub), `workspaceChoices` (Bitbucket) and
+  `openedAccounts`, and `SettingsStore` puts them back when another write drops them. The tokens are `githubToken`
+  and `bitbucketToken`.
 - The settings page and the plugin talk with the messages of `PropertyInspectorRequest` and `AccountView` in
   `src/property-inspector.ts`. `AccountView.hosts` has one entry for each host. `ui/settings.js` holds the
   other end, so change both together. The page saves the styles with `useGlobalSettings`, which merges one field
   into the settings that sdpi-components holds.
 - `setUpHosts()` gives the hosts with a token. `hostNameOf(host, choice)` names a host only on a mixed key (all
   accounts, both set up) or for a host that is not set up. A key of one set-up host looks as in that host's plugin.
-  `capFor` and `listUrls` take the hosts of a key's choice. A pull request has a `host`. `owner` is the GitHub owner
-  or the Bitbucket workspace.
+  Only a mixed key has the host chip on its pull requests (`hostChip` of `PrKeyView`). `capFor` and `listUrls` take
+  the hosts of a key's choice. A pull request has a `host`. `owner` is the GitHub owner or the Bitbucket workspace.
 - A ticket counts only when its project is known: from Jira's project list with a Jira token, or else from the
   branch names (`branchProjects`).
 - `FrameTimer` ticks every 500 ms, and only while a view is animating. A face gets the frame number as an argument.
 - The action UUIDs and the device types in `src/profiles.ts` must match `manifest.json`. That file imports only
   SDK types, because `scripts/make-profiles.ts` loads it without the SDK.
-- Stream Deck installs a bundled profile once and never replaces it. A changed layout needs a new profile file name.
+- Stream Deck installs a bundled profile once and never replaces it. A changed profile needs a new file name: a changed
+  layout or a changed slot setting. The list profiles are "PR Vitals - My PRs", "PR Vitals - Deploy" and
+  "PR Vitals - Review" (`LIST_NAMES` in `src/profiles.ts`).
 - `manifest.json` has no final newline. `streamdeck pack` writes that form, so a newline makes `make package`
   change the tree.
 - Rollup replaces the placeholder in `src/build.ts` with the git description and the build time.
