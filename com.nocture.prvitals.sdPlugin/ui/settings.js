@@ -10,6 +10,7 @@
     { value: "ledger", label: "Ledger" },
   ];
   const LISTS = ["mine", "deploy", "review"];
+  const FOLLOW = "follow";
   const JIRA_REFUSALS = {
     noEmail: "Jira needs the email of your Atlassian account. Type it below.",
     token: "Jira refused the token. Check the token and its scope read:jira-work, or the email below.",
@@ -48,6 +49,9 @@
   const colorsPart = element("colors-part");
   const repoColors = element("repo-colors");
   const keysEmpty = element("keys-empty");
+  const accountChoices = document.querySelectorAll("[data-account-choice]");
+  const slotAccount = element("slot-account");
+  const followHint = element("follow-hint");
   const build = element("build");
 
   let isTabChosen = false;
@@ -218,15 +222,18 @@
   }
 
   // While no token works and none is being checked, the page opens on the Account tab, because a token is all that
-  // the page needs then. A dot on the tab tells about a problem of a token or of Jira.
+  // the page needs then. A dot on the tab tells that there is no token yet, or about a problem of a token or of Jira.
   function showAccount(view) {
     const hostViews = view.hosts;
+    const setUpHostCount = hostViews.filter(({ token }) => token.kind !== "noToken").length;
     const isConnected = hostViews.some(({ token }) => token.kind === "connected");
     const isChecking = hostViews.some(({ token }) => token.kind === "checking");
     const hasTokenProblem = hostViews.some(({ token }) => token.kind === "refused" || token.kind === "unreachable");
     isJiraRefused = view.jira.kind === "refused";
     if (!isConnected && !isChecking && !isTabChosen) selectTab("account");
-    accountTab.classList.toggle("warning", hasTokenProblem || isJiraRefused);
+    accountTab.classList.toggle("warning", setUpHostCount === 0 || hasTokenProblem || isJiraRefused);
+    // The account choice of a key shows only while both accounts are set up.
+    for (const part of accountChoices) part.hidden = setUpHostCount < hostViews.length;
     showFooter(hostViews);
     for (const hostView of hostViews) showToken(hostView);
     jiraPart.hidden = !isConnected;
@@ -234,6 +241,10 @@
     showJiraToken(view);
     showEmailField();
     showSources(hostViews);
+  }
+
+  function showFollowHint() {
+    followHint.hidden = slotAccount.value !== FOLLOW;
   }
 
   function showSettings(settings) {
@@ -318,6 +329,9 @@
       selectTab(tab.dataset.tab);
     });
   }
+
+  // sdpi-components sends "valuechange" for a click and for the saved value of the key.
+  slotAccount.addEventListener("valuechange", showFollowHint);
 
   siteChange.addEventListener("click", () => {
     isSiteFieldWanted = true;

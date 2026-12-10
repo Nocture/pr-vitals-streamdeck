@@ -49,6 +49,31 @@
         <p><b>Press</b>Switches the deck back to the profile that you came from.</p>
       </div>
     </div>
+    <!-- A slot has a fourth choice, so the slots have their own radio. Both radios save the key setting "account". -->
+    <section data-for="summary-mine summary-deploy summary-review" hidden>
+      <div data-account-choice hidden>
+        <h2 class="section">Account</h2>
+        <sdpi-radio setting="account" default="all">
+          <option value="all">All accounts</option>
+          <option value="github">GitHub</option>
+          <option value="bitbucket">Bitbucket</option>
+        </sdpi-radio>
+        <p class="hint">A press opens the list for this account.</p>
+      </div>
+    </section>
+    <section data-for="pr-slot deploy-slot review-slot" hidden>
+      <div data-account-choice hidden>
+        <h2 class="section">Account</h2>
+        <sdpi-radio id="slot-account" setting="account" default="all">
+          <option value="all">All accounts</option>
+          <option value="github">GitHub</option>
+          <option value="bitbucket">Bitbucket</option>
+          <option value="follow">The key that opened this list</option>
+        </sdpi-radio>
+        <p id="follow-hint" class="hint" hidden>This key is part of a list. It shows the account of the key that opened
+          the list.</p>
+      </div>
+    </section>
     <section data-for="summary-mine" hidden>
       <h2 class="section">Style</h2>
       <div class="styles" data-styles="mine"></div>
@@ -64,8 +89,8 @@
   </div>
 
   <div data-panel="keys" hidden>
-    <p id="keys-empty" class="hint" hidden>Nothing to set yet. <b>Show PRs from</b> shows once the token works.
-      <b>Repo colours</b> show after your first pull requests.</p>
+    <p id="keys-empty" class="hint" hidden>Nothing to set yet. <b>Show PRs from</b> shows with two or more owners or
+      workspaces. <b>Repo colours</b> show after your first pull requests.</p>
     <div id="sources-part" hidden>
       <h2 class="section">Show PRs from</h2>
       <h3 id="github-sources-heading" class="source-heading" hidden>GitHub</h3>
