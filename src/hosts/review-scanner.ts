@@ -1,7 +1,7 @@
 import streamDeck from "@elgato/streamdeck";
 import { BitbucketRateLimitError } from "../bitbucket/errors";
 import { fetchReviewRequests } from "../bitbucket/pull-requests";
-import { messageOf } from "../log";
+import { messageOf, REDRAW_LABEL } from "../log";
 import { sortMyPrs } from "../prs/derive";
 import { POLL_INTERVAL_MS } from "./bitbucket-poller";
 import { CallBucket } from "./call-bucket";
@@ -59,7 +59,7 @@ export class ReviewScanner {
     this.pausedUntilMs = null;
     this.failedScansInRow = 0;
     this.current = { kind: "waiting", issue: null };
-    this.onChange();
+    this.notify();
   }
 
   setVisible(isVisible: boolean): void {
@@ -133,7 +133,7 @@ export class ReviewScanner {
     } finally {
       if (isCurrent()) this.isScanning = false;
     }
-    this.onChange();
+    this.notify();
   }
 
   private snapshotAfterFailure(error: unknown): ReviewSnapshot {
@@ -146,6 +146,14 @@ export class ReviewScanner {
     // A key without a count would say "Loading" until the next scan, so it gets the notice at once.
     if (current.kind === "waiting") return { ...current, issue: { kind: "offline" } };
     return withOfflineIssue(current, this.failedScansInRow, this.outdatedAfterMs());
+  }
+
+  private notify(): void {
+    try {
+      this.onChange();
+    } catch (error) {
+      streamDeck.logger.warn(`${REDRAW_LABEL} failed: ${messageOf(error)}`);
+    }
   }
 }
 

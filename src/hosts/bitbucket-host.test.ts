@@ -10,7 +10,7 @@ import {
   repositoryBody,
   reviewListBody,
 } from "../bitbucket/test-support";
-import { json } from "../test-support";
+import { json, streamDeckMock } from "../test-support";
 import { BitbucketHost } from "./bitbucket-host";
 
 vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock);
@@ -81,6 +81,20 @@ test("a visible Review key starts a scan that fills the review snapshot", async 
   expect(reviewSnapshot.kind).toBe("ready");
   if (reviewSnapshot.kind !== "ready") return;
   expect(reviewSnapshot.prs.map((pr) => pr.number)).toEqual([7, 7]);
+});
+
+test("a change hook that throws after a review scan is logged, and the scan result stays", async () => {
+  const { warn } = streamDeckMock.default.logger;
+  warn.mockClear();
+  host = new BitbucketHost(() => {
+    if (host.reviewSnapshot.kind === "ready") throw new Error("boom");
+  });
+  host.setVisible(true);
+  host.setReviewVisible(true);
+  host.setToken(TOKEN);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(host.reviewSnapshot.kind).toBe("ready");
+  expect(warn).toHaveBeenCalledWith("PR Vitals redraw failed: boom");
 });
 
 test("wake starts a new scan", async () => {
