@@ -1,4 +1,4 @@
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "./pull-request";
 import { pipelineOf, prIdentity } from "./derive";
 
 export const PULSE_MS = 300_000;

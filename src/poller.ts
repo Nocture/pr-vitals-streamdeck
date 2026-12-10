@@ -9,7 +9,8 @@ import {
   GitHubUnauthorizedError,
 } from "./github/client";
 import { ownerSearch, reviewSearch } from "./github/owners";
-import type { PullRequest, Viewer } from "./github/types";
+import type { PullRequest } from "./prs/pull-request";
+import type { Viewer } from "./github/types";
 import { messageOf, REDRAW_LABEL } from "./log";
 import { sortMyPrs } from "./prs/derive";
 

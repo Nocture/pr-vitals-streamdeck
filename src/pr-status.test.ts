@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
-import type { PullRequest } from "./github/types";
+import type { PullRequest } from "./prs/pull-request";
 import { FRAME_MS } from "./frame-timer";
 import { MY_PRS_SEARCH, REVIEW_SEARCH } from "./github/query";
 import { JIRA_INTERVAL_MS, JIRA_NEW_TICKET_WAIT_MS } from "./jira/statuses";

@@ -1,16 +1,17 @@
 import { describe, expect, test } from "vitest";
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "./pull-request";
 import { orderSlotKeys, slotContents, type SlotKey } from "./slots";
 
 function pullRequests(count: number): PullRequest[] {
   return Array.from({ length: count }, (_, index) => ({
+    host: "github",
     number: index + 1,
     title: `Change ${index + 1}`,
     url: `https://github.com/acme/billing/pull/${index + 1}`,
     createdAt: "2026-11-20T10:00:00Z",
     isDraft: false,
-    headRefName: "feature",
-    baseRefName: "main",
+    sourceBranch: "feature",
+    destinationBranch: "main",
     reviewDecision: "REVIEW_REQUIRED",
     mergeStateStatus: "CLEAN",
     repository: "billing",

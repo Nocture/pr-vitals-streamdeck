@@ -1,4 +1,4 @@
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "./pull-request";
 import { compareCodeUnits } from "./derive";
 
 export type SlotKey = { id: string; deviceId: string; row: number; column: number };

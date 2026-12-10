@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { PullRequest } from "../../github/types";
+import type { PullRequest } from "../../prs/pull-request";
 import { summarizeDeploy, summarizeMine, summarizeReview } from "../../prs/summary";
 import { textWidth } from "../fit-text";
 import { KEY_SIZE } from "../svg";

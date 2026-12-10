@@ -6,11 +6,11 @@ const approved = { reviewDecision: "APPROVED", mergeStateStatus: "CLEAN" } as co
 
 describe("isDeployable", () => {
   test.each([
-    ["approved into the default branch", { ...approved, baseRefName: "main" }, "main", true],
-    ["approved into another branch", { ...approved, baseRefName: "feature/x" }, "main", false],
-    ["into master with an unknown default branch", { ...approved, baseRefName: "master" }, undefined, true],
-    ["into develop with an unknown default branch", { ...approved, baseRefName: "develop" }, undefined, false],
-    ["into develop when develop is the default", { ...approved, baseRefName: "develop" }, "develop", true],
+    ["approved into the default branch", { ...approved, destinationBranch: "main" }, "main", true],
+    ["approved into another branch", { ...approved, destinationBranch: "feature/x" }, "main", false],
+    ["into master with an unknown default branch", { ...approved, destinationBranch: "master" }, undefined, true],
+    ["into develop with an unknown default branch", { ...approved, destinationBranch: "develop" }, undefined, false],
+    ["into develop when develop is the default", { ...approved, destinationBranch: "develop" }, "develop", true],
     ["changes requested", { ...approved, reviewDecision: "CHANGES_REQUESTED" }, "main", false],
     ["a draft", { ...approved, isDraft: true }, "main", false],
   ] as const)("only PRs into the default branch are deployable: %s", (_name, overrides, defaultBranch, expected) => {

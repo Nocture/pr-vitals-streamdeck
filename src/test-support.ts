@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { VIEWER_LOGIN_QUERY, VIEWER_QUERY } from "./github/query";
-import type { PullRequest } from "./github/types";
+import type { PullRequest } from "./prs/pull-request";
 
 export function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
@@ -34,13 +34,14 @@ export function prNode(overrides: object = {}): object {
 
 export function pullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
   return {
+    host: "github",
     number: 10342,
     title: "ABC-20415 Profile page: avatar upload",
     url: "https://github.com/acme/billing/pull/10342",
     createdAt: "2026-11-11T10:00:00Z",
     isDraft: false,
-    headRefName: "ABC-20415-Avatar-upload-design",
-    baseRefName: "main",
+    sourceBranch: "ABC-20415-Avatar-upload-design",
+    destinationBranch: "main",
     reviewDecision: "REVIEW_REQUIRED",
     mergeStateStatus: "BEHIND",
     repository: "billing",

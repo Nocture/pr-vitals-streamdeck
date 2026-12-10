@@ -30,7 +30,7 @@ test("a repo whose default branch cannot be read counts main and master", async 
   lookup.mockRejectedValue(new Error("Forbidden"));
   expect(await branches.load("token", [BILLING], 0)).toBe(false);
   expect(branches.branchOf(BILLING.owner, BILLING.repo)).toBeUndefined();
-  const pr = pullRequest({ reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", baseRefName: "master" });
+  const pr = pullRequest({ reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", destinationBranch: "master" });
   expect(deployList([pr], () => branches.branchOf(pr.owner, pr.repository))).toEqual([pr]);
 });
 

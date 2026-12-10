@@ -15,7 +15,7 @@ import {
 import { isAnimated, renderPrKey } from "../face/pr-face";
 import { keyImage } from "../face/svg";
 import { SSO_PAGE_URL, TOKEN_PAGE_URL } from "../github/token-pages";
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "../prs/pull-request";
 import { REDRAW_LABEL, warnOnFailure } from "../log";
 import type { PrStatus, StatusView } from "../pr-status";
 import type { ListKind } from "../profiles";

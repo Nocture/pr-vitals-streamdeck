@@ -5,7 +5,7 @@ import type { TokenFace } from "../face/other-faces";
 import { renderSummaryLoading, renderSummaryStale, renderSummaryToken, type StaleNotice, SUMMARY_NAMES } from "../face/summary/connection";
 import { isSummaryAnimated, renderSummary, type SummaryData, type SummaryStyle, summaryStyleOf } from "../face/summary/index";
 import { keyImage } from "../face/svg";
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "../prs/pull-request";
 import { warnOnFailure } from "../log";
 import type { PollIssue } from "../poller";
 import type { PrStatus, StatusView } from "../pr-status";

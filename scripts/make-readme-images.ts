@@ -14,7 +14,7 @@ import { type PrKeyView, renderPrKey } from "../src/face/pr-face";
 import { DEFAULT_SUMMARY_STYLES, renderSummary, type SummaryData, type SummaryStyle } from "../src/face/summary/index";
 import { KEY_SIZE } from "../src/face/svg";
 import { FRAME_MS } from "../src/frame-timer";
-import type { PullRequest } from "../src/github/types";
+import type { PullRequest } from "../src/prs/pull-request";
 import { deployList } from "../src/prs/deploy";
 import { finishedShareOf, leadOf, type Pipeline, pipelineOf, problemOf, type Review, reviewOf } from "../src/prs/derive";
 import { type SlotContent, slotContents } from "../src/prs/slots";
@@ -472,13 +472,14 @@ function problemsImage(): string {
 }
 
 const SAMPLE_PR: PullRequest = {
+  host: "github",
   number: 1,
   title: "Sample pull request",
   url: "https://github.com/example/web-shop/pull/1",
   createdAt: "2026-11-24T10:00:00Z",
   isDraft: false,
-  headRefName: "sample",
-  baseRefName: "main",
+  sourceBranch: "sample",
+  destinationBranch: "main",
   reviewDecision: "REVIEW_REQUIRED",
   mergeStateStatus: "CLEAN",
   repository: "web-shop",
@@ -695,7 +696,7 @@ function pullRequestOf({ title, repo, number, pipeline, review, finishedChecks }
 }
 
 const BOARD_PRS = BOARD.map(pullRequestOf);
-const BOARD_DEPLOY_PRS = deployList(BOARD_PRS, () => SAMPLE_PR.baseRefName);
+const BOARD_DEPLOY_PRS = deployList(BOARD_PRS, () => SAMPLE_PR.destinationBranch);
 
 // The same steps as PrStatus.viewOf. A key and the counts come from the same pull request, so they agree.
 function boardKey(pr: PullRequest, frame: number): string {

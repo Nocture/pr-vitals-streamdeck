@@ -4,7 +4,7 @@ import type { PrKeyView } from "./face/pr-face";
 import { FrameTimer } from "./frame-timer";
 import { githubIdentity } from "./github/identity";
 import { ownerOptions } from "./github/owners";
-import type { PullRequest } from "./github/types";
+import type { PullRequest } from "./prs/pull-request";
 import { browseUrlOf } from "./jira/client";
 import { JiraStatuses } from "./jira/statuses";
 import { REDRAW_LABEL, warnOnFailure } from "./log";

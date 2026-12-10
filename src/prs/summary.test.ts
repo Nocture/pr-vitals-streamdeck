@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "./pull-request";
 import { pullRequest } from "../test-support";
 import { deployBucketOf, deployProblems, minePipeline, mineProblems, reviewProblems, summarizeDeploy, summarizeMine, summarizeReview } from "./summary";
 

@@ -10,7 +10,10 @@ test("reads a pull request with its checks", () => {
   } = parseMyPullRequests(searchBody([prNode()], 120));
   expect(totalCount).toBe(120);
   expect(pr).toMatchObject({
+    host: "github",
     number: 10342,
+    sourceBranch: "ABC-20415-Avatar-upload-design",
+    destinationBranch: "main",
     repository: "billing",
     owner: "acme",
     rollupState: "PENDING",
@@ -59,3 +62,28 @@ test.each([[null], [{ data: null }], [{ data: {} }], [{ data: { search: { issueC
     expect(() => parseMyPullRequests(body)).toThrow(new GitHubRequestError(200, "Unexpected GitHub response"));
   },
 );
+
+test("a pull request without a review decision is waiting for review", () => {
+  const [pr] = parseMyPullRequests(searchBody([prNode({ reviewDecision: null })])).prs;
+  expect(pr.reviewDecision).toBe("REVIEW_REQUIRED");
+});
+
+test.each([
+  ["BEHIND", "BEHIND"],
+  ["DIRTY", "DIRTY"],
+  ["BLOCKED", "CLEAN"],
+  ["UNKNOWN", "CLEAN"],
+  ["CLEAN", "CLEAN"],
+] as const)("maps the merge state %s to %s", (mergeStateStatus, expected) => {
+  const [pr] = parseMyPullRequests(searchBody([prNode({ mergeStateStatus })])).prs;
+  expect(pr.mergeStateStatus).toBe(expected);
+});
+
+test.each([
+  ["ERROR", "FAILURE"],
+  ["EXPECTED", "PENDING"],
+  ["SUCCESS", "SUCCESS"],
+] as const)("maps the roll-up state %s to %s", (state, expected) => {
+  const [pr] = parseMyPullRequests(searchBody([prNode({ statusCheckRollup: { state } })])).prs;
+  expect(pr.rollupState).toBe(expected);
+});

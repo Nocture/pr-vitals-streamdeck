@@ -1,4 +1,4 @@
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "./pull-request";
 import { finishedShareOf, pipelineOf } from "./derive";
 
 export type CountKind = "failing" | "conflicts" | "running" | "passed" | "noChecks" | "ready" | "behind";
