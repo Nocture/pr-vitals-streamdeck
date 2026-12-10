@@ -20,8 +20,8 @@ export function ticksPerPoll(callsPerPoll: number): number {
 }
 
 /**
- * Reads the open pull requests every 60 s, or less often when one poll costs many calls, and only while a plugin key is visible.
- * A request while no key is visible sends nothing. The next visible key polls at once.
+ * Reads the open pull requests every 60 s, or less often when one poll costs many calls, and only while a visible
+ * key shows Bitbucket. A request while no such key is visible sends nothing. The next such key polls at once.
  */
 export class Poller {
   // Waiting until the first token arrives, so that no key asks for a token before the settings load.

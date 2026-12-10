@@ -11,7 +11,7 @@ import type { HostSource, PrSnapshot, PrSourceOption, ReviewSnapshot, TokenFace 
 
 const LIST_URLS: Record<ListKind, string> = { mine: MORE_PRS_URL, deploy: APPROVED_PRS_URL, review: REVIEW_REQUESTS_URL };
 
-/** GitHub: one GraphQL search per poll, and a second one while a Review key is visible. */
+/** GitHub: one GraphQL search per poll, and a second one while a visible Review key or Review slot shows GitHub. */
 export class GitHubHost implements HostSource {
   readonly host = "github";
   readonly identity = githubIdentity;

@@ -19,7 +19,8 @@ export type ReviewContext = { viewerUuid: string; workspaces: string[] };
 class ScanDroppedError extends Error {}
 
 /**
- * Scans the repositories for the pull requests that wait for the user's review, while a Review key is visible.
+ * Scans the repositories for the pull requests that wait for the user's review, while a visible Review key or
+ * Review slot shows Bitbucket.
  * A scan starts at most every 5 minutes, and its calls come from a CallBucket, so a big workspace scans slowly.
  * The snapshot changes only when a scan is complete, so a failed call never shows a partial count.
  */

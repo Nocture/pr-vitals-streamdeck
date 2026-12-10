@@ -11,7 +11,7 @@ import { type ReviewContext, ReviewScanner } from "./review-scanner";
 
 const DASHBOARD_URL = "https://bitbucket.org/dashboard/pullrequests";
 
-/** Bitbucket: one list call per workspace, and a scan of the repositories while a Review key is visible. */
+/** Bitbucket: one list call per workspace, and a repository scan while a visible Review key or Review slot shows Bitbucket. */
 export class BitbucketHost implements HostSource {
   readonly host = "bitbucket";
   readonly identity = bitbucketIdentity;

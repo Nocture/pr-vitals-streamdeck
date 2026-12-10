@@ -37,9 +37,9 @@ async function callGitHub<T>(label: string, call: () => Promise<T>): Promise<T> 
 }
 
 /**
- * Reads the open pull requests every 60 s, and only while a plugin key is visible.
- * A request while no key is visible sends nothing. The next visible key polls at once.
- * While a Review key is visible, each poll also searches the review requests.
+ * Reads the open pull requests every 60 s, and only while a visible key shows GitHub.
+ * A request while no such key is visible sends nothing. The next such key polls at once.
+ * While a visible Review key or Review slot shows GitHub, each poll also searches the review requests.
  */
 export class Poller {
   // Waiting until the first token arrives, so that no key asks for a token before the settings load.

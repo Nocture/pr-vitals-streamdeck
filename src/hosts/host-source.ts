@@ -38,7 +38,7 @@ export function withIssue(snapshot: PrSnapshot, issue: PollIssue): PrSnapshot {
   return snapshot.kind === "waiting" || snapshot.kind === "ready" ? { ...snapshot, issue } : snapshot;
 }
 
-/** One host of pull requests: its poller, its default branches and its pages. Polls only while it is visible. */
+/** One host of pull requests: its poller, its default branches and its pages. Polls only while a visible key shows it. */
 export interface HostSource {
   readonly host: Host;
   readonly identity: IdentityChecker;
