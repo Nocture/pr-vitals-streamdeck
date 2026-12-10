@@ -1,7 +1,12 @@
 import streamDeck from "@elgato/streamdeck";
+import { LIST_KINDS, type ListKind } from "./profiles";
+import type { AccountChoice } from "./prs/list-state";
+import { HOSTS } from "./prs/pull-request";
 
-// A key has no settings of its own. All settings are global; see GlobalSettings.
-export type KeySettings = Record<string, never>;
+// The account of a key is its only setting. Everything else is global; see GlobalSettings.
+export type KeySettings = { account?: string };
+export type KeyAccount = AccountChoice | "follow";
+export type OpenedAccounts = Record<string, Partial<Record<ListKind, AccountChoice>>>; // by device id
 
 // The user types jiraSite and jiraEmail only when the plugin cannot find them. See Account.
 export type GlobalSettings = {
@@ -13,6 +18,7 @@ export type GlobalSettings = {
   repoColors?: Record<string, string>;
   ownerChoices?: Record<string, boolean>;
   workspaceChoices?: Record<string, boolean>;
+  openedAccounts?: OpenedAccounts;
   mineStyle?: string;
   deployStyle?: string;
   reviewStyle?: string;
@@ -43,6 +49,34 @@ export function validRepoColors(value: unknown): Record<string, string> {
     if (typeof color === "string" && REPO_COLOR_PATTERN.test(color)) colors[repo] = color.toLowerCase();
   }
   return colors;
+}
+
+const ACCOUNT_CHOICES: readonly string[] = ["all", ...HOSTS];
+const FOLLOW_ACCOUNT = "follow";
+
+function isAccountChoice(value: unknown): value is AccountChoice {
+  return typeof value === "string" && ACCOUNT_CHOICES.includes(value);
+}
+
+// A missing or unknown account means all accounts.
+export function keyAccountOf(settings: KeySettings | undefined): KeyAccount {
+  const account = settings?.account;
+  return account === FOLLOW_ACCOUNT || isAccountChoice(account) ? account : "all";
+}
+
+export function validOpenedAccounts(value: unknown): OpenedAccounts {
+  const opened: OpenedAccounts = Object.create(null);
+  if (typeof value !== "object" || value === null) return opened;
+  for (const [deviceId, lists] of Object.entries(value)) {
+    if (typeof lists !== "object" || lists === null) continue;
+    const choices: Partial<Record<ListKind, AccountChoice>> = Object.create(null);
+    for (const list of LIST_KINDS) {
+      const choice = (lists as Record<string, unknown>)[list];
+      if (isAccountChoice(choice)) choices[list] = choice;
+    }
+    opened[deviceId] = choices;
+  }
+  return opened;
 }
 
 const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9-]+$/;

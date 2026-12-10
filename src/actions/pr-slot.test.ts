@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from "vitest";
-import type { KeyDownEvent, KeyUpEvent, SendToPluginEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
+import type { KeyDownEvent, KeyUpEvent, SendToPluginEvent, WillDisappearEvent } from "@elgato/streamdeck";
 import { bitbucketPullRequest, hostsFetch, isRepositoryUrl, listBody, type OtherFetch, repositoryBody } from "../bitbucket/test-support";
 import { TOKEN_PAGE_URL as BITBUCKET_TOKEN_PAGE_URL } from "../bitbucket/token-pages";
 import { BUILD_LABEL } from "../build";
@@ -14,7 +14,7 @@ import { PULSE_MS } from "../prs/failure-clock";
 import type { PullRequest } from "../prs/pull-request";
 import type { PropertyInspectorRequest } from "../property-inspector";
 import type { KeySettings } from "../settings";
-import { createKey, type FakeKey, json, type KeyPosition, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
+import { appear as sendWillAppear, createKey, type FakeKey, json, type KeyPosition, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
 import { PrSlotAction } from "./pr-slot";
 import { JIRA_WINDOW_MS } from "./slot-action";
 
@@ -83,7 +83,7 @@ function at(row: number, column: number): KeyPosition {
 function appear(position: KeyPosition | null, name: string): FakeKey {
   const key = createKey(position, name);
   stage.keys = [...stage.keys, key];
-  void slot.onWillAppear({ action: key, payload: { settings: {} } } as unknown as WillAppearEvent<KeySettings>);
+  sendWillAppear(slot, key);
   return key;
 }
 

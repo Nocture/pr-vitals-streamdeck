@@ -116,17 +116,18 @@ const MULTI_ACTION_DEVICE_ID = "deck-multi-action";
 const DEVICE_TYPES = { StreamDeckMini: 1, StreamDeckXL: 2, StreamDeckMobile: 3 };
 
 export type KeyPosition = { deviceId: string; row: number; column: number };
-type KeyOptions = { manifestId?: string; deviceType?: number };
+type KeyOptions = { manifestId?: string; deviceType?: number; settings?: object };
 
 // `name` tells two keys apart. A key in a multi-action has the position null.
 export function createKey(
   position: KeyPosition | null,
   name: string,
-  { manifestId = PR_SLOT_MANIFEST_ID, deviceType = DEVICE_TYPES.StreamDeckXL }: KeyOptions = {},
+  { manifestId = PR_SLOT_MANIFEST_ID, deviceType = DEVICE_TYPES.StreamDeckXL, settings = {} }: KeyOptions = {},
 ) {
   return {
     id: "key-" + name,
     manifestId,
+    settings,
     device: { id: position?.deviceId ?? MULTI_ACTION_DEVICE_ID, type: deviceType },
     coordinates: position === null ? undefined : { row: position.row, column: position.column },
     isKey: () => true,
@@ -136,6 +137,11 @@ export function createKey(
 }
 
 export type FakeKey = ReturnType<typeof createKey>;
+
+// Sends the event that the SDK sends when the key appears.
+export function appear(action: { onWillAppear?: Function }, key: FakeKey): void {
+  void action.onWillAppear?.({ action: key, payload: { settings: key.settings } });
+}
 
 // The keys on screen and the Stream Deck global settings.
 export const stage = { globalSettings: {} as object, keys: [] as FakeKey[] };

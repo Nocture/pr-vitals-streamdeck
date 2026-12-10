@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { KeyUpEvent, WillAppearEvent } from "@elgato/streamdeck";
+import type { KeyUpEvent } from "@elgato/streamdeck";
 import {
   bitbucketPullRequest,
   hostsFetch,
@@ -15,7 +15,7 @@ import { REVIEW_SEARCH } from "../github/query";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
 import type { PullRequest } from "../prs/pull-request";
 import type { KeySettings } from "../settings";
-import { createKey, type FakeKey, json, prNode, searchBody, stage, streamDeckMock, svgTexts } from "../test-support";
+import { appear as sendWillAppear, createKey, type FakeKey, json, prNode, searchBody, stage, streamDeckMock, svgTexts } from "../test-support";
 import { ReviewSlotAction } from "./review-slot";
 
 vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock);
@@ -51,7 +51,7 @@ function startPlugin(): Promise<void> {
 function appear(column: number): FakeKey {
   const key = createKey({ deviceId: "deck-1", row: 0, column }, `column-${column}`, { manifestId: REVIEW_SLOT_ID });
   stage.keys = [...stage.keys, key];
-  void slot.onWillAppear({ action: key } as unknown as WillAppearEvent<KeySettings>);
+  sendWillAppear(slot, key);
   return key;
 }
 

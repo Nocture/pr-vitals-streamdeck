@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from "vitest";
-import type { KeyUpEvent, WillAppearEvent } from "@elgato/streamdeck";
+import type { KeyUpEvent } from "@elgato/streamdeck";
 import { hostsFetch } from "../bitbucket/test-support";
 import { TOKEN_PAGE_URL as BITBUCKET_TOKEN_PAGE_URL } from "../bitbucket/token-pages";
 import { SVG_DATA_PREFIX } from "../face/svg";
@@ -8,7 +8,7 @@ import { GITHUB_API_URL } from "../github/rest";
 import { POLL_INTERVAL_MS } from "../hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
 import type { KeySettings } from "../settings";
-import { createKey, type FakeKey, githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
+import { appear as sendWillAppear, createKey, type FakeKey, githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
 import { DeploySlotAction } from "./deploy-slot";
 
 vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock);
@@ -65,7 +65,7 @@ function startPlugin(): Promise<void> {
 function appear(column: number): FakeKey {
   const key = createKey({ deviceId: "deck-1", row: 0, column }, `column-${column}`, { manifestId: DEPLOY_SLOT_ID });
   stage.keys = [...stage.keys, key];
-  void slot.onWillAppear({ action: key } as unknown as WillAppearEvent<KeySettings>);
+  sendWillAppear(slot, key);
   return key;
 }
 

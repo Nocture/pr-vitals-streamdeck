@@ -1,6 +1,7 @@
 import type { DeviceType } from "@elgato/streamdeck";
 
-export type ListKind = "mine" | "deploy" | "review";
+export const LIST_KINDS = ["mine", "deploy", "review"] as const;
+export type ListKind = (typeof LIST_KINDS)[number];
 export type ProfileLayout = {
   name: string;
   model: string;

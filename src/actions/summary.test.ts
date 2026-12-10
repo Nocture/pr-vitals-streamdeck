@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
 import { DeviceType } from "@elgato/streamdeck";
-import type { KeyUpEvent, SendToPluginEvent, WillAppearEvent } from "@elgato/streamdeck";
+import type { KeyUpEvent, SendToPluginEvent } from "@elgato/streamdeck";
 import {
   bitbucketPullRequest,
   hostsFetch,
@@ -28,7 +28,7 @@ import type { PullRequest } from "../prs/pull-request";
 import type { ListKind } from "../profiles";
 import type { PropertyInspectorRequest } from "../property-inspector";
 import type { KeySettings } from "../settings";
-import { createKey, type FakeKey, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
+import { appear as sendWillAppear, createKey, type FakeKey, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
 import { SummaryDeployAction, SummaryMineAction, SummaryReviewAction } from "./summary";
 
 vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock);
@@ -95,7 +95,7 @@ function startPlugin(): Promise<void> {
 function appear(list: ListKind, deviceType: number = DeviceType.StreamDeckXL): FakeKey {
   const key = createKey(TOP_LEFT, list, { manifestId: SUMMARY_IDS[list], deviceType });
   stage.keys = [...stage.keys, key];
-  void summaries[list].onWillAppear({ action: key } as unknown as WillAppearEvent<KeySettings>);
+  sendWillAppear(summaries[list], key);
   return key;
 }
 
