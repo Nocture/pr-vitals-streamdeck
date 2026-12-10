@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="settings.css" />
+  <script src="sdpi-components.js"></script>
+</head>
+<body data-product="GitHub" data-action-prefix="com.nocture.prvitals."
+  data-docs-url="https://github.com/Nocture/pr-vitals-streamdeck/blob/main/docs/">
+  <!-- Every key opens this page. settings.js shows the parts whose data-for names the key's action. -->
+  <div class="tabs">
+    <button type="button" class="tab" data-tab="key">This key</button>
+    <button type="button" class="tab" data-tab="keys">All keys</button>
+    <button type="button" class="tab" data-tab="account">Account</button>
+  </div>
+
+  <div data-panel="key">
+    <div class="guide" data-for="pr-slot deploy-slot review-slot" hidden>
+      <div class="guide-row">
+        <img data-guide-face="prKey" alt="" />
+        <p><b>Press</b>Opens the pull request. The keys fill themselves, in the order of the list.</p>
+      </div>
+      <div class="guide-row">
+        <img data-guide-face="jiraWindow" alt="" />
+        <p><b>Press again within 3 s</b>Opens the Jira ticket of the pull request.</p>
+      </div>
+    </div>
+    <div class="guide" data-for="summary-mine" hidden>
+      <div class="guide-row">
+        <img data-style-face="mine" alt="" />
+        <p><b>Counts your open pull requests</b>A press switches the deck to the list of them.</p>
+      </div>
+    </div>
+    <div class="guide" data-for="summary-deploy" hidden>
+      <div class="guide-row">
+        <img data-style-face="deploy" alt="" />
+        <p><b>Counts your approved pull requests</b>A press switches the deck to the list of them, ready ones first.</p>
+      </div>
+    </div>
+    <div class="guide" data-for="summary-review" hidden>
+      <div class="guide-row">
+        <img data-style-face="review" alt="" />
+        <p><b>Counts the pull requests that wait for your review</b>A press switches the deck to the list of them.</p>
+      </div>
+    </div>
+    <div class="guide" data-for="back" hidden>
+      <div class="guide-row">
+        <img data-guide-face="back" alt="" />
+        <p><b>Press</b>Switches the deck back to the profile that you came from.</p>
+      </div>
+    </div>
+    <section data-for="summary-mine" hidden>
+      <h2 class="section">Style</h2>
+      <div class="styles" data-styles="mine"></div>
+    </section>
+    <section data-for="summary-deploy" hidden>
+      <h2 class="section">Style</h2>
+      <div class="styles" data-styles="deploy"></div>
+    </section>
+    <section data-for="summary-review" hidden>
+      <h2 class="section">Style</h2>
+      <div class="styles" data-styles="review"></div>
+    </section>
+  </div>
+
+  <div data-panel="keys" hidden>
+    <p id="keys-empty" class="hint" hidden>Nothing to set yet. <b>Show PRs from</b> shows once the token works.
+      <b>Repo colours</b> show after your first pull requests.</p>
+    <div id="sources-part" hidden>
+      <h2 class="section">Show PRs from</h2>
+      <div id="sources" class="chips"></div>
+    </div>
+    <div id="colors-part" hidden>
+      <h2 class="section">Repo colours</h2>
+      <p class="hint">The name at the bottom of a PR key. Click a repo to pick its colour.</p>
+      <div id="repo-colors" class="chips"></div>
+    </div>
+  </div>
+
+  <div data-panel="account" hidden>
+    <h2 class="section">GitHub</h2>
+    <sdpi-item label="Token">
+      <sdpi-password setting="githubToken" global></sdpi-password>
+      <p id="token-status" class="hint" hidden></p>
+    </sdpi-item>
+    <div id="token-steps" hidden>
+      <ol class="steps">
+        <li>Open the token page. It selects the scopes <b>repo</b>, <b>read:org</b> and <b>user:email</b>. Press
+          <b>Generate token</b>.</li>
+        <li>If your organisation uses SAML single sign-on, press <b>Configure SSO</b> next to the token on the token
+          list.</li>
+        <li>Paste the token above. The plugin checks it at once.</li>
+      </ol>
+      <p class="hint"><button type="button" id="token-page" class="link">Open the token page</button> ·
+        <button type="button" class="link" data-url="https://github.com/settings/tokens">Token list</button> ·
+        <button type="button" class="link" data-doc="tokens.md#the-github-token">Step by step</button></p>
+    </div>
+
+    <div id="jira-part" hidden>
+      <h2 class="section">Jira</h2>
+      <sdpi-item label="Site">
+        <div id="site-line" class="site-line">
+          <span id="site-text"></span>
+          <button type="button" id="site-change" class="button">Change</button>
+        </div>
+        <div id="site-field" hidden>
+          <sdpi-textfield setting="jiraSite" global placeholder="your-site.atlassian.net"></sdpi-textfield>
+        </div>
+        <p id="site-hint" class="hint" hidden></p>
+      </sdpi-item>
+      <sdpi-item label="Token">
+        <sdpi-password setting="jiraToken" global placeholder="Optional"></sdpi-password>
+        <p id="jira-status" class="hint"></p>
+        <p id="jira-help" class="hint" hidden><button type="button" class="link" data-doc="tokens.md#the-jira-token">How to make a Jira token</button></p>
+      </sdpi-item>
+      <div id="email-part" hidden>
+        <sdpi-item label="Email">
+          <sdpi-textfield setting="jiraEmail" global placeholder="The email of your Atlassian account"></sdpi-textfield>
+          <p class="hint">Clear it to let the plugin try the emails of your GitHub account again.</p>
+        </sdpi-item>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="account">
+      <span id="account-dot" class="account-dot"></span>
+      <span id="account-status"></span>
+    </div>
+    <div id="build" class="build"></div>
+  </footer>
+  <script src="settings.js"></script>
+</body>
+</html>

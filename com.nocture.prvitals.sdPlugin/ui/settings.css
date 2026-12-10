@@ -1,0 +1,338 @@
+/* The look of the settings page. sdpi-components styles only its own elements, so text outside them needs these
+   rules. The font and the colours are those of sdpi-components v4. */
+:root {
+  --font: "Segoe UI", Arial, Roboto, Helvetica, sans-serif;
+  --label: #969696;
+  --text: #c4c4c4;
+  --strong: #e2e2e2;
+  --hint: #9a9a9a;
+  --faint: #6b6b6b;
+  --line: #3d3d3d;
+  --card: #262626;
+  --card-line: #3c3c3c;
+  --link: #4c9aff;
+  --good: #34c759;
+  --warning: #f0b429;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 9pt;
+  color: var(--label);
+}
+
+/* The tabs at the top: This key, All keys and Account. */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0 0 12px;
+  padding: 2px;
+  background: var(--line);
+  border-radius: 5px;
+}
+
+.tab {
+  position: relative;
+  height: 24px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--strong);
+}
+
+.tab[aria-pressed="true"] {
+  color: #fff;
+  background: #5a5a5a;
+}
+
+.tab.warning::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+/* The guide card: example key faces from the plugin, and what the key does. */
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px;
+  background: var(--card);
+  border: 1px solid var(--card-line);
+  border-radius: 6px;
+}
+
+.guide-row {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+/* The black square holds the place of the face until the plugin sends it. */
+.guide-row img {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  background: #000;
+}
+
+.guide-row p {
+  margin: 0;
+  line-height: 1.35;
+  color: #b0b0b0;
+}
+
+.guide-row b {
+  display: block;
+  font-weight: 600;
+  color: var(--strong);
+}
+
+.section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 6px;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hint);
+}
+
+.section::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+/* A hint goes inside the sdpi-item of its field, so it lines up with the field. */
+.hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--hint);
+}
+
+.hint.good {
+  color: var(--text);
+}
+
+.hint.good::before {
+  content: "✓ ";
+  color: var(--good);
+}
+
+.hint.warning {
+  color: var(--warning);
+}
+
+.link {
+  padding: 0;
+  font: inherit;
+  color: var(--link);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.button {
+  flex: none;
+  height: 22px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 11px;
+  color: #d8d8d8;
+  background: transparent;
+  border: 1px solid #8a8a8a;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.button:hover:enabled {
+  background: var(--line);
+}
+
+.steps {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.steps li + li {
+  margin-top: 4px;
+}
+
+.steps b {
+  color: var(--strong);
+}
+
+.site-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  color: var(--text);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--line);
+  color: #d8d8d8;
+}
+
+.chip input {
+  margin: 0;
+}
+
+.hint + .chips {
+  margin-top: 8px;
+}
+
+/* A repo as at the bottom of a PR key: its name in its colour, on a dark chip. */
+.repo-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #111;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.repo-chip:focus-within {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+
+/* The colour input covers the chip unseen, so that a click anywhere on the chip opens the colour picker. */
+.repo-chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* The style picker of a summary key: one tile per style, with the face of that style. */
+.styles {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.style {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text);
+  background: none;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.style img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  background: #000;
+}
+
+.style[aria-pressed="true"] {
+  border-color: var(--link);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.account-dot.good {
+  background: var(--good);
+}
+
+.account-dot.warning {
+  background: var(--warning);
+}
+
+#account-status {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+}
+
+.build {
+  font-size: 10px;
+  text-align: center;
+  color: var(--faint);
+}
+
+.build:empty {
+  display: none;
+}
