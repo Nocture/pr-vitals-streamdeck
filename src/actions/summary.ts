@@ -65,12 +65,12 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
     await warnOnFailure(answerPropertyInspector(ev.payload, this.status), "Answering the settings page");
   }
 
-  hasVisibleKeys(): boolean {
-    return this.keys().length > 0;
+  shownChoices(): AccountChoice[] {
+    return this.keys().length > 0 ? [this.choice] : [];
   }
 
   isAnimating(): boolean {
-    if (!this.hasVisibleKeys()) return false;
+    if (this.keys().length === 0) return false;
     const face = this.face();
     switch (face.kind) {
       case "token":

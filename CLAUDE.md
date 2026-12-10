@@ -61,7 +61,7 @@ path on Windows and on macOS.
 - `src/face/`: pure functions that return the SVG text of a 144 px key. No SDK import, so
   `scripts/make-readme-images.ts` can use them. `fit-text.ts` measures text with the Arial Bold table in
   `text-widths.ts`, because there is no DOM.
-- `src/actions/`: the SDK actions. Each one implements `StatusView` (`hasVisibleKeys`, `isAnimating`, `redraw`).
+- `src/actions/`: the SDK actions. Each one implements `StatusView` (`shownChoices`, `isAnimating`, `redraw`).
 - `src/account.ts`: `Account` checks one token for each host and finds what the user would otherwise type: the
   name, the email, the Jira site and the Jira projects. It checks nothing before `activate()`. `identity.ts` of each
   host gives it the user, the organisations or workspaces, and the emails of the token.
@@ -76,10 +76,10 @@ path on Windows and on macOS.
 1. `SettingsStore` loads the global settings. `PrStatus.settingsChanged()` gives each host its token and its
    source choices, and gives the `Account` the tokens and the typed Jira site and email. The first visible key, or
    an open settings page, activates the `Account`. Its Jira access goes to `JiraStatuses` in `accountChanged()`.
-2. Each host polls on its own, and only while a view has visible keys. GitHub asks with one GraphQL search every
-   60 s. Bitbucket makes one list call for each workspace, and polls less often when that costs more than its call
-   budget per hour. While a Review key is visible, a host also reads the review requests into its `ReviewSnapshot`.
-   A Back key does not count. A `PrSnapshot` is `noToken`, `tokenProblem`, `waiting` or `ready`. A `waiting` or
+2. Each host polls on its own, and only while a visible key shows it: the `shownChoices()` of the views. GitHub asks
+   with one GraphQL search every 60 s. Bitbucket makes one list call for each workspace, and polls less often when
+   that costs more than its call budget per hour. While a Review key or slot shows a host, the host also reads the
+   review requests into its `ReviewSnapshot`. A Back key does not count. A `PrSnapshot` is `noToken`, `tokenProblem`, `waiting` or `ready`. A `waiting` or
    `ready` snapshot can carry an `issue`: `offline` or `rateLimited`.
 3. `PrStatus.snapshotChanged()` runs when either host changes. It keeps the last ready My PRs of each host, updates
    the failure clock of each ready host, the repo colours, the default branches (once per repo), the Jira projects

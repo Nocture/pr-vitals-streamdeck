@@ -7,6 +7,7 @@ import { warnOnFailure } from "../log";
 import type { PrStatus, StatusView } from "../pr-status";
 import { BACK_ACTION_UUID, type ListKind } from "../profiles";
 import { answerPropertyInspector, type PropertyInspectorRequest } from "../property-inspector";
+import type { AccountChoice } from "../prs/list-state";
 import type { KeySettings } from "../settings";
 import type { SlotAction } from "./slot-action";
 
@@ -42,9 +43,9 @@ export class BackAction extends SingletonAction<KeySettings> implements StatusVi
     await warnOnFailure(answerPropertyInspector(ev.payload, this.status), "Answering the settings page");
   }
 
-  // A Back key needs no data, so it does not make the plugin poll GitHub.
-  hasVisibleKeys(): boolean {
-    return false;
+  // A Back key needs no data, so it does not make the plugin poll a host.
+  shownChoices(): AccountChoice[] {
+    return [];
   }
 
   isAnimating(): boolean {

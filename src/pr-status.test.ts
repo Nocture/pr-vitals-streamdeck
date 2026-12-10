@@ -14,7 +14,7 @@ import {
 } from "./bitbucket/test-support";
 import { TOKEN_PAGE_URL as BITBUCKET_TOKEN_PAGE_URL } from "./bitbucket/token-pages";
 import type { PullRequest } from "./prs/pull-request";
-import type { ListState } from "./prs/list-state";
+import type { AccountChoice, ListState } from "./prs/list-state";
 import { FRAME_MS } from "./frame-timer";
 import { REVIEW_REQUESTS_URL } from "./github/pages";
 import { MY_PRS_SEARCH, REVIEW_SEARCH } from "./github/query";
@@ -28,8 +28,8 @@ import { githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamD
 
 vi.mock("@elgato/streamdeck", async () => (await import("./test-support")).streamDeckMock);
 
-function createView(isAnimating: boolean) {
-  return { hasVisibleKeys: () => true, isAnimating: () => isAnimating, redraw: vi.fn(async () => {}) } satisfies StatusView;
+function createView(isAnimating: boolean, choices: AccountChoice[] = ["all"]) {
+  return { shownChoices: () => choices, isAnimating: () => isAnimating, redraw: vi.fn(async () => {}) } satisfies StatusView;
 }
 
 const { setGlobalSettings, onDidReceiveGlobalSettings } = streamDeckMock.default.settings;
@@ -481,6 +481,75 @@ test("an emptied Bitbucket token takes its pull requests out of the lists at onc
   const callsBefore = bitbucketCallCount(fetchSpy);
   await vi.advanceTimersByTimeAsync(2 * MIN_SCAN_INTERVAL_MS);
   expect(bitbucketCallCount(fetchSpy)).toBe(callsBefore);
+});
+
+// The token check of each set-up account still asks Bitbucket. The fake answers it, so `bitbucket` sees only the reads.
+test("a view for GitHub reads no pull request from Bitbucket, although a Bitbucket token is set", async () => {
+  const bitbucket = vi.fn(bitbucketAnswers([BITBUCKET_PR]));
+  stubHosts(githubAnswers([prNode()]), bitbucket);
+  const status = await startWith(BOTH_TOKENS, createView(false, ["github"]), { showsReviews: true });
+  await vi.advanceTimersByTimeAsync(2 * MIN_SCAN_INTERVAL_MS);
+  expect(hostsAndNumbers(status.listState("mine", "github"))).toEqual([["github", 10342]]);
+  expect(bitbucket).not.toHaveBeenCalled();
+});
+
+test("a Review view for GitHub starts no Bitbucket review scan, while a view for all accounts polls Bitbucket", async () => {
+  const bitbucket = vi.fn(bitbucketAnswers([BITBUCKET_PR]));
+  stubHosts(githubAnswers([prNode()]), bitbucket);
+  const status = await startWith(BOTH_TOKENS);
+  const githubReviews = createView(false, ["github"]);
+  status.addView(githubReviews);
+  status.addReviewView(githubReviews);
+  status.keysChanged();
+  await vi.advanceTimersByTimeAsync(2 * MIN_SCAN_INTERVAL_MS);
+  const paths = bitbucket.mock.calls.map(([url]) => new URL(url).pathname);
+  expect(paths.some((path) => BITBUCKET_LIST_PATH.test(path))).toBe(true);
+  expect(bitbucket.mock.calls.filter(([url]) => isRepositoryListUrl(url) || isReviewListUrl(url))).toEqual([]);
+});
+
+test("a view for Bitbucket without a Bitbucket token reads no pull request from either host", async () => {
+  const github = vi.fn(githubAnswers([prNode()]));
+  const fetchSpy = stubHosts(github, bitbucketAnswers([BITBUCKET_PR]));
+  await startWith({ githubToken: TOKEN }, createView(false, ["bitbucket"]), { showsReviews: true });
+  await vi.advanceTimersByTimeAsync(2 * MIN_SCAN_INTERVAL_MS);
+  expect(github).not.toHaveBeenCalled();
+  expect(bitbucketCallCount(fetchSpy)).toBe(0);
+});
+
+test("a Bitbucket token added while a key for all accounts is visible starts the Bitbucket polls", async () => {
+  stubHosts(githubAnswers([prNode()]), bitbucketAnswers([BITBUCKET_PR]));
+  const status = await startWith({ githubToken: TOKEN });
+  // A key that appears after the settings load sees Bitbucket without a token.
+  status.keysChanged();
+  receiveSettings(BOTH_TOKENS);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(hostsAndNumbers(status.listState("mine", "all"))).toEqual([
+    ["bitbucket", 77],
+    ["github", 10342],
+  ]);
+});
+
+test("a follow key takes the choice that the last pressed summary key of its deck had for the list", async () => {
+  stubHosts(githubAnswers([]), bitbucketAnswers([]));
+  const status = await startWith(BOTH_TOKENS);
+  expect(status.accountFor("follow", "deck-1", "mine")).toBe("all");
+  status.rememberOpened("deck-1", "mine", "github");
+  expect([status.accountFor("follow", "deck-1", "mine"), status.accountFor("follow", "deck-2", "mine")]).toEqual(["github", "all"]);
+});
+
+test("a remembered GitHub choice stops the Bitbucket polls of a follow view", async () => {
+  const bitbucket = vi.fn(bitbucketAnswers([BITBUCKET_PR]));
+  stubHosts(githubAnswers([prNode()]), bitbucket);
+  stage.globalSettings = BOTH_TOKENS;
+  const status = new PrStatus();
+  status.addView({ ...createView(false), shownChoices: () => [status.accountFor("follow", "deck-1", "mine")] });
+  status.keysChanged();
+  await status.start();
+  await vi.advanceTimersByTimeAsync(0);
+  status.rememberOpened("deck-1", "mine", "github");
+  bitbucket.mockClear();
+  await vi.advanceTimersByTimeAsync(2 * MIN_SCAN_INTERVAL_MS);
+  expect(bitbucket).not.toHaveBeenCalled();
 });
 
 test("with only the two tokens, a resolved Jira ticket redraws the keys with the tick", async () => {

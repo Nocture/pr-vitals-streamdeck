@@ -17,12 +17,13 @@ import { FailureClock } from "./prs/failure-clock";
 import { type AccountChoice, hostListOf, type ListState, mergeLists } from "./prs/list-state";
 import { noticeOf } from "./prs/notices";
 import { type AccountView, type HostAccountView, type PropertyInspectorHost, sendAccount } from "./property-inspector";
-import { bitbucketTokenOf, githubTokenOf, type GlobalSettings, jiraEmailOf, jiraSiteHost, jiraTokenOf } from "./settings";
+import { bitbucketTokenOf, githubTokenOf, type GlobalSettings, jiraEmailOf, jiraSiteHost, jiraTokenOf, type KeyAccount } from "./settings";
 import { SettingsStore } from "./settings-store";
 
 /** A set of keys that shows the pull requests, for example the keys of one action. */
 export interface StatusView {
-  hasVisibleKeys(): boolean;
+  // The resolved choices of its visible keys that need data. Empty: no such key, so the view needs no host.
+  shownChoices(): AccountChoice[];
   isAnimating(): boolean;
   redraw(): Promise<void>;
 }
@@ -80,6 +81,18 @@ export class PrStatus implements PropertyInspectorHost {
     return choice === "all" ? this.setUpHosts() : [choice];
   }
 
+  /** The choice of a key. A follow key takes the choice of the summary key that last opened its list on the deck. */
+  accountFor(account: KeyAccount, deviceId: string, list: ListKind): AccountChoice {
+    return account === "follow" ? this.store.openedAccount(deviceId, list) : account;
+  }
+
+  /** Saves the choice of a pressed summary key for the follow keys of its list on the deck. */
+  rememberOpened(deviceId: string, list: ListKind, choice: AccountChoice): void {
+    this.store.setOpenedAccount(deviceId, list, choice);
+    // The follow keys now show another choice, so they count as changed keys.
+    this.keysChanged();
+  }
+
   /** The list of a key: one entry per host of its choice, merged. */
   listState(list: ListKind, choice: AccountChoice): ListState {
     const entries = this.hostsOf(choice).map((host) => {
@@ -118,8 +131,12 @@ export class PrStatus implements PropertyInspectorHost {
 
   /** The page of the list on each set-up host of the choice, for the last slot key and for an empty list. */
   listUrls(list: ListKind, choice: AccountChoice): string[] {
-    const hosts = this.setUpHosts().filter((host) => choice === "all" || host === choice);
-    return hosts.map((host) => this.sources[host].listUrl(list));
+    return this.setUpHostsOf([choice]).map((host) => this.sources[host].listUrl(list));
+  }
+
+  // The set-up hosts that at least one of the choices counts.
+  private setUpHostsOf(choices: AccountChoice[]): Host[] {
+    return this.setUpHosts().filter((host) => choices.some((choice) => choice === "all" || choice === host));
   }
 
   /** The page that a token face opens. A face of no host opens the token steps of both hosts. */
@@ -220,14 +237,7 @@ export class PrStatus implements PropertyInspectorHost {
 
   // Keys that appear within APPEAR_SETTLE_MS share one redraw.
   keysChanged(): void {
-    const isVisible = this.views.some((view) => view.hasVisibleKeys());
-    const isReviewVisible = this.reviewViews.some((view) => view.hasVisibleKeys());
-    // A host without a token calls nobody, so each host can follow the views.
-    for (const source of this.hosts) {
-      source.setVisible(isVisible);
-      source.setReviewVisible(isReviewVisible);
-    }
-    if (isVisible) this.account.activate();
+    this.updateHostVisibility();
     if (this.appearTimer !== null) return;
     this.appearTimer = setTimeout(() => {
       this.appearTimer = null;
@@ -238,6 +248,19 @@ export class PrStatus implements PropertyInspectorHost {
   async redrawAll(): Promise<void> {
     for (const view of this.views) await warnOnFailure(view.redraw(), REDRAW_LABEL);
     this.frames.setActive(this.views.some((view) => view.isAnimating()));
+  }
+
+  // A host polls while a visible key shows it, and searches its review requests while a Review key or slot shows it.
+  // The token check is the exception: the first key that shows data checks the token of each set-up account.
+  private updateHostVisibility(): void {
+    const shownChoices = this.views.flatMap((view) => view.shownChoices());
+    const shownHosts = this.setUpHostsOf(shownChoices);
+    const reviewHosts = this.setUpHostsOf(this.reviewViews.flatMap((view) => view.shownChoices()));
+    for (const source of this.hosts) {
+      source.setVisible(shownHosts.includes(source.host));
+      source.setReviewVisible(reviewHosts.includes(source.host));
+    }
+    if (shownChoices.length > 0) this.account.activate();
   }
 
   // The project list of Jira, when it has one. Until then, the projects of the branch names.
@@ -282,6 +305,8 @@ export class PrStatus implements PropertyInspectorHost {
       typedHost: jiraSiteHost(settings.jiraSite),
       typedEmail: jiraEmailOf(settings),
     });
+    // A token that is added or removed changes the set-up hosts.
+    this.updateHostVisibility();
     void warnOnFailure(this.redrawAll(), REDRAW_LABEL);
     this.sendAccount();
   }

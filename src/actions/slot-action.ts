@@ -79,8 +79,8 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     await warnOnFailure(answerPropertyInspector(ev.payload, this.status), "Answering the settings page");
   }
 
-  hasVisibleKeys(): boolean {
-    return this.slotKeys().length > 0;
+  shownChoices(): AccountChoice[] {
+    return this.slotKeys().length > 0 ? [this.choice] : [];
   }
 
   hasKeysOn(deviceId: string): boolean {
