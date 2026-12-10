@@ -133,6 +133,7 @@ export class Account {
     this.isConfigured = true;
     this.input = input;
     this.resetRetryWait();
+    this.forgetMissingTokens();
     if (!this.isActive) return;
     if (isTyping) this.checkAfterTyping();
     else this.checkChangedInput();
@@ -222,14 +223,20 @@ export class Account {
     return JIRA_SEARCH_ORDER.flatMap((host) => identities.get(host) ?? []);
   }
 
-  // Returns the identity, or null when the token is missing or does not work. A host is asked once per token.
-  // Only a retry asks again, about a token that could not be reached. A cleared token loses its answer, so it is asked again.
-  private async checkToken(host: Host, token: string | null): Promise<Identity | null> {
-    if (token === null) {
+  // A missing token needs no check, so its state is known before any check notifies. A cleared token loses its answer,
+  // so it is asked again when it comes back.
+  private forgetMissingTokens(): void {
+    for (const host of HOSTS) {
+      if (this.input.tokens[host] !== null) continue;
       this.answers.delete(host);
-      this.setToken(host, { kind: "noToken" });
-      return null;
+      if (this.tokenStates[host].kind !== "noToken") this.setToken(host, { kind: "noToken" });
     }
+  }
+
+  // Returns the identity, or null when the token is missing or does not work. A host is asked once per token.
+  // Only a retry asks again, about a token that could not be reached.
+  private async checkToken(host: Host, token: string | null): Promise<Identity | null> {
+    if (token === null) return null;
     let asked = this.answers.get(host);
     if (asked?.token !== token) {
       this.setToken(host, { kind: "checking" });

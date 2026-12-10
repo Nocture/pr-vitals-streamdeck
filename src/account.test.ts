@@ -175,6 +175,15 @@ test("with only a GitHub token, no Bitbucket check runs and Bitbucket has no tok
   expect(account.tokenOf("bitbucket")).toEqual({ kind: "noToken" });
 });
 
+// Each change sends the account view to an open settings page. It shows a footer line for each host that is not noToken.
+test("a host without a token is noToken in every change, also in the first one after activate", async () => {
+  const bitbucketStates: string[] = [];
+  account = new Account(checkers, () => bitbucketStates.push(account.tokenOf("bitbucket").kind));
+  start({});
+  await vi.waitFor(() => expect(account.jira.kind).toBe("site"));
+  expect([...new Set(bitbucketStates)]).toEqual(["noToken"]);
+});
+
 test("a Jira site that only a Bitbucket workspace names is found, before the sites of GitHub", async () => {
   start({ tokens: BOTH_TOKENS });
   await vi.waitFor(() => expect(account.jira).toEqual({ kind: "site", host: "billing.atlassian.net", isTyped: false }));
