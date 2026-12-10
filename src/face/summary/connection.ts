@@ -1,6 +1,7 @@
 import { NEUTRAL, RUNNING_TEXT, SOFT, STALE_STRIP, UNLIT, WHITE } from "../colors";
 import { textWidth } from "../fit-text";
-import { TOKEN_FACES, type TokenFace } from "../other-faces";
+import type { TokenFace } from "../../hosts/host-source";
+import { TOKEN_FACES } from "../other-faces";
 import { circle, group, keySvg, path, rect, text } from "../svg";
 import { headerBand } from "./parts";
 

@@ -3,11 +3,11 @@ import type { KeyDownEvent, KeyUpEvent, SendToPluginEvent, WillAppearEvent, Will
 import { BUILD_LABEL } from "../build";
 import { SVG_DATA_PREFIX } from "../face/svg";
 import { FRAME_MS } from "../frame-timer";
+import { MORE_PRS_URL } from "../github/pages";
 import { SSO_PAGE_URL, TOKEN_PAGE_URL } from "../github/token-pages";
-import { POLL_INTERVAL_MS } from "../poller";
+import { POLL_INTERVAL_MS } from "../hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
 import { PULSE_MS } from "../prs/failure-clock";
-import { MORE_PRS_URL } from "../prs/slots";
 import type { PropertyInspectorRequest } from "../property-inspector";
 import type { KeySettings } from "../settings";
 import { createKey, type FakeKey, githubFetch, json, type KeyPosition, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";

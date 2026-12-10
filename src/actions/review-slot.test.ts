@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { KeyUpEvent, WillAppearEvent } from "@elgato/streamdeck";
 import { SVG_DATA_PREFIX } from "../face/svg";
+import { REVIEW_REQUESTS_URL } from "../github/pages";
 import { REVIEW_SEARCH } from "../github/query";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
-import { REVIEW_REQUESTS_URL } from "../prs/slots";
 import type { KeySettings } from "../settings";
 import { createKey, type FakeKey, githubFetch, json, prNode, searchBody, stage, streamDeckMock, svgTexts } from "../test-support";
 import { ReviewSlotAction } from "./review-slot";

@@ -3,7 +3,7 @@ import type { PullRequest } from "./prs/pull-request";
 import { FRAME_MS } from "./frame-timer";
 import { MY_PRS_SEARCH, REVIEW_SEARCH } from "./github/query";
 import { JIRA_INTERVAL_MS, JIRA_NEW_TICKET_WAIT_MS } from "./jira/statuses";
-import { POLL_INTERVAL_MS } from "./poller";
+import { POLL_INTERVAL_MS } from "./hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus, type StatusView } from "./pr-status";
 import { githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock } from "./test-support";
 

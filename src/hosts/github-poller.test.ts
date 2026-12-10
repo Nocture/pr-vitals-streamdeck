@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
-import { GitHubRateLimitError, GitHubSsoError } from "./github/client";
-import { REVIEW_SEARCH } from "./github/query";
-import { POLL_INTERVAL_MS, Poller } from "./poller";
-import { githubTokenOf } from "./settings";
-import { githubFetch, json, prNode, searchBody, type SearchFetch, streamDeckMock } from "./test-support";
+import { GitHubRateLimitError, GitHubSsoError } from "../github/client";
+import { REVIEW_SEARCH } from "../github/query";
+import { POLL_INTERVAL_MS, Poller } from "./github-poller";
+import { githubTokenOf } from "../settings";
+import { githubFetch, json, prNode, searchBody, type SearchFetch, streamDeckMock } from "../test-support";
 
-vi.mock("@elgato/streamdeck", async () => (await import("./test-support")).streamDeckMock);
+vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock);
 
 const warn = streamDeckMock.default.logger.warn;
 const TOKEN = "ghp_secret";

@@ -1,4 +1,4 @@
-import type { PollIssue } from "../poller";
+import type { ReviewIssue } from "../hosts/host-source";
 
 const MS_PER_MINUTE = 60_000;
 const MINUTES_PER_HOUR = 60;
@@ -17,12 +17,15 @@ export function formatClock(timeMs: number): string {
   return `${String(time.getHours()).padStart(2, "0")}:${String(time.getMinutes()).padStart(2, "0")}`;
 }
 
-export function noticeOf(issue: PollIssue | null, updatedMs: number | null, nowMs: number): string | null {
+export function noticeOf(issue: ReviewIssue | null, updatedMs: number | null, nowMs: number): string | null {
   if (issue === null) return null;
   switch (issue.kind) {
     case "offline":
       return updatedMs === null ? "offline" : `offline ${formatAge(nowMs - updatedMs)}`;
     case "rateLimited":
       return `paused to ${formatClock(issue.untilMs)}`;
+    case "outdated":
+      // Only a list with data can be outdated.
+      return updatedMs === null ? null : `${formatAge(nowMs - updatedMs)} old`;
   }
 }

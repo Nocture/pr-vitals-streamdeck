@@ -2,19 +2,18 @@ import streamDeck from "@elgato/streamdeck";
 import { Account } from "./account";
 import type { PrKeyView } from "./face/pr-face";
 import { FrameTimer } from "./frame-timer";
-import { githubIdentity } from "./github/identity";
-import { ownerOptions } from "./github/owners";
+import { GitHubHost } from "./hosts/github-host";
+import type { HostSource, PrSnapshot, ReviewSnapshot, TokenFace } from "./hosts/host-source";
 import type { PullRequest } from "./prs/pull-request";
 import { browseUrlOf } from "./jira/client";
 import { JiraStatuses } from "./jira/statuses";
 import { REDRAW_LABEL, warnOnFailure } from "./log";
-import { POLL_INTERVAL_MS, Poller, type PrSnapshot, type ReviewSnapshot } from "./poller";
+import type { ListKind } from "./profiles";
 import { branchProjects, finishedShareOf, leadOf, pipelineOf, problemOf, reviewOf } from "./prs/derive";
-import { DefaultBranches } from "./prs/default-branches";
 import { DEPLOYABLE_REVIEWS, deployList } from "./prs/deploy";
 import { FailureClock } from "./prs/failure-clock";
 import { noticeOf } from "./prs/notices";
-import { type AccountView, type PrSourceOption, type PropertyInspectorHost, sendAccount } from "./property-inspector";
+import { type AccountView, type PropertyInspectorHost, sendAccount } from "./property-inspector";
 import { githubTokenOf, type GlobalSettings, jiraEmailOf, jiraSiteHost, jiraTokenOf } from "./settings";
 import { SettingsStore } from "./settings-store";
 
@@ -38,10 +37,9 @@ export class PrStatus implements PropertyInspectorHost {
   private readonly reviewViews: StatusView[] = [];
   private readonly failureClock = new FailureClock();
   private readonly frames = new FrameTimer(() => void warnOnFailure(this.redrawAll(), REDRAW_LABEL));
-  private readonly defaultBranches = new DefaultBranches();
   private readonly jiraStatuses = new JiraStatuses();
-  private readonly poller = new Poller(() => this.snapshotChanged());
-  private readonly account = new Account(githubIdentity, () => this.accountChanged());
+  private readonly hosts: HostSource[] = [new GitHubHost(() => this.snapshotChanged())];
+  private readonly account = new Account(this.github.identity, () => this.accountChanged());
   private readonly store = new SettingsStore(() => this.settingsChanged());
   private appearTimer: ReturnType<typeof setTimeout> | null = null;
   // A settings page asks for the account when it opens, so a change sends only a view that differs from this one.
@@ -51,7 +49,7 @@ export class PrStatus implements PropertyInspectorHost {
     this.views.push(view);
   }
 
-  /** A view that shows the review requests, so that the poller searches them while its keys are visible. */
+  /** A view that shows the review requests, so that the hosts search them while its keys are visible. */
   addReviewView(view: StatusView): void {
     this.reviewViews.push(view);
   }
@@ -61,11 +59,11 @@ export class PrStatus implements PropertyInspectorHost {
   }
 
   get snapshot(): PrSnapshot {
-    return this.poller.snapshot;
+    return this.github.snapshot;
   }
 
   get reviewSnapshot(): ReviewSnapshot {
-    return this.poller.reviewSnapshot;
+    return this.github.reviewSnapshot;
   }
 
   get frame(): number {
@@ -84,12 +82,12 @@ export class PrStatus implements PropertyInspectorHost {
     const { snapshot } = this;
     return {
       // The PR search can find a refused token after its check passed, for example when it expires or lacks SSO.
-      token: snapshot.kind === "tokenProblem" ? githubIdentity.problemOf(snapshot.error) : this.account.token,
+      token: snapshot.kind === "tokenProblem" ? this.github.identity.problemOf(snapshot.error) : this.account.token,
       jira: this.account.jira,
       jiraProjectCount: this.account.jiraProjects?.length ?? null,
-      sources: this.sourceOptions(),
+      sources: this.github.sourceOptions(),
       updatedMs: snapshot.kind === "ready" ? snapshot.updatedMs : null,
-      pollIntervalMs: POLL_INTERVAL_MS,
+      pollIntervalMs: this.github.pollIntervalMs,
       jiraUpdatedMs: this.jiraStatuses.updatedMs,
     };
   }
@@ -98,22 +96,24 @@ export class PrStatus implements PropertyInspectorHost {
     if (this.store.setRepoColor(repo, color)) await warnOnFailure(this.redrawAll(), REDRAW_LABEL);
   }
 
-  // A source is an owner: your own account or an organisation. Its login is its id.
-  private sourceOptions(): PrSourceOption[] {
-    const { viewer } = this.poller;
-    const options = viewer === null ? [] : ownerOptions(viewer, this.poller.seenOwners, this.store.ownerChoices);
-    return options.map(({ login, isOwnAccount, isShown }) => ({ id: login, label: isOwnAccount ? `${login} (your own repos)` : login, isShown }));
-  }
-
-  async setSourceShown(login: string, isShown: boolean): Promise<void> {
-    const isKnownOwner = this.sourceOptions().some((option) => option.id === login);
-    if (isKnownOwner && this.store.setOwnerShown(login, isShown)) this.poller.setOwnerChoices(this.store.ownerChoices);
+  async setSourceShown(id: string, isShown: boolean): Promise<void> {
+    const isKnownSource = this.github.sourceOptions().some((option) => option.id === id);
+    if (isKnownSource && this.store.setOwnerShown(id, isShown)) this.github.setSourceChoices(this.store.ownerChoices);
   }
 
   deployPrs(): PullRequest[] {
     const { snapshot } = this;
     if (snapshot.kind !== "ready") return [];
-    return deployList(snapshot.prs, (pr) => this.defaultBranches.branchOf(pr.owner, pr.repository));
+    return deployList(snapshot.prs, (pr) => this.github.defaultBranchOf(pr));
+  }
+
+  /** The page of the list on GitHub, for the last slot key and for an empty list. */
+  listUrl(list: ListKind): string {
+    return this.github.listUrl(list);
+  }
+
+  tokenPageOf(face: TokenFace): string {
+    return this.github.tokenPageOf(face);
   }
 
   ticketOf(pr: PullRequest): string | null {
@@ -153,15 +153,20 @@ export class PrStatus implements PropertyInspectorHost {
   }
 
   async start(): Promise<void> {
-    streamDeck.system.onSystemDidWakeUp(() => void this.poller.pollNow());
+    streamDeck.system.onSystemDidWakeUp(() => {
+      for (const host of this.hosts) host.wake();
+    });
     await this.store.start();
   }
 
   // Keys that appear within APPEAR_SETTLE_MS share one redraw.
   keysChanged(): void {
     const isVisible = this.views.some((view) => view.hasVisibleKeys());
-    this.poller.setVisible(isVisible);
-    this.poller.setReviewWanted(this.reviewViews.some((view) => view.hasVisibleKeys()));
+    const isReviewVisible = this.reviewViews.some((view) => view.hasVisibleKeys());
+    for (const host of this.hosts) {
+      host.setVisible(isVisible);
+      host.setReviewVisible(isReviewVisible);
+    }
     if (isVisible) this.account.activate();
     if (this.appearTimer !== null) return;
     this.appearTimer = setTimeout(() => {
@@ -181,12 +186,16 @@ export class PrStatus implements PropertyInspectorHost {
     return this.account.jiraProjects ?? (snapshot.kind === "ready" ? branchProjects(snapshot.prs) : []);
   }
 
+  // GitHub is the only host for now, so it gets the one token and the owner choices.
+  private get github(): HostSource {
+    return this.hosts[0];
+  }
+
   private settingsChanged(): void {
     const { settings } = this.store;
     const token = githubTokenOf(settings);
-    this.defaultBranches.useToken(token);
-    this.poller.setToken(token);
-    this.poller.setOwnerChoices(this.store.ownerChoices);
+    this.github.setToken(token);
+    this.github.setSourceChoices(this.store.ownerChoices);
     this.account.configure({
       token,
       jiraToken: jiraTokenOf(settings),
@@ -205,11 +214,11 @@ export class PrStatus implements PropertyInspectorHost {
   }
 
   private snapshotChanged(): void {
-    const snapshot = this.poller.snapshot;
+    const { snapshot } = this;
     if (snapshot.kind === "ready") {
       const nowMs = Date.now();
       this.failureClock.update(snapshot.prs, nowMs);
-      const review = this.poller.reviewSnapshot;
+      const review = this.reviewSnapshot;
       const reviewPrs = review.kind === "ready" ? review.prs : [];
       this.store.colorNewRepos([...snapshot.prs, ...reviewPrs].map((pr) => pr.repository));
       this.account.retryIfUnreachable(nowMs);
@@ -233,7 +242,7 @@ export class PrStatus implements PropertyInspectorHost {
   private async refreshJiraStatuses(): Promise<void> {
     const { snapshot } = this;
     if (snapshot.kind !== "ready") return;
-    const review = this.poller.reviewSnapshot;
+    const review = this.reviewSnapshot;
     const prs = review.kind === "ready" ? [...snapshot.prs, ...review.prs] : snapshot.prs;
     const tickets = [...new Set(prs.map((pr) => this.ticketOf(pr)).filter((ticket) => ticket !== null))];
     if (await this.jiraStatuses.refresh(tickets, Date.now())) await warnOnFailure(this.redrawAll(), REDRAW_LABEL);
@@ -242,11 +251,8 @@ export class PrStatus implements PropertyInspectorHost {
   }
 
   private async loadDefaultBranches(prs: PullRequest[]): Promise<void> {
-    const token = githubTokenOf(this.store.settings);
-    if (token === null) return;
     const candidates = prs.filter((pr) => DEPLOYABLE_REVIEWS.includes(reviewOf(pr)));
-    const repos = candidates.map((pr) => ({ owner: pr.owner, repo: pr.repository }));
-    if (await this.defaultBranches.load(token, repos, Date.now())) {
+    if (await this.github.loadDefaultBranches(candidates, Date.now())) {
       await warnOnFailure(this.redrawAll(), REDRAW_LABEL);
     }
   }

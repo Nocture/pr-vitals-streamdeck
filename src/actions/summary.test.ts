@@ -6,7 +6,7 @@ import { SVG_DATA_PREFIX } from "../face/svg";
 import { FRAME_MS } from "../frame-timer";
 import { GITHUB_API_URL } from "../github/rest";
 import { TOKEN_PAGE_URL } from "../github/token-pages";
-import { POLL_INTERVAL_MS } from "../poller";
+import { POLL_INTERVAL_MS } from "../hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
 import { REVIEW_SEARCH } from "../github/query";
 import { PULSE_MS } from "../prs/failure-clock";

@@ -7,44 +7,22 @@ import {
   GitHubServerError,
   GitHubSsoError,
   GitHubUnauthorizedError,
-} from "./github/client";
-import { ownerSearch, reviewSearch } from "./github/owners";
-import type { PullRequest } from "./prs/pull-request";
-import type { Viewer } from "./github/types";
-import { messageOf, REDRAW_LABEL } from "./log";
-import { sortMyPrs } from "./prs/derive";
+} from "../github/client";
+import { ownerSearch, reviewSearch } from "../github/owners";
+import type { Viewer } from "../github/types";
+import { messageOf, REDRAW_LABEL } from "../log";
+import { sortMyPrs } from "../prs/derive";
+import { type PollIssue, type PrSnapshot, type ReviewSnapshot, withOfflineIssue } from "./host-source";
 
 export const POLL_INTERVAL_MS = 60_000;
 const SERVER_FAILURE_ATTEMPTS = 2;
 const MS_PER_SECOND = 1000;
-const OFFLINE_AFTER_FAILURES = 2;
 const OFFLINE_AFTER_MS = 2 * POLL_INTERVAL_MS;
 const POLL_LABEL = "GitHub poll";
 const REVIEW_SEARCH_LABEL = "GitHub review search";
 
-export type PollIssue = { kind: "offline" } | { kind: "rateLimited"; untilMs: number };
-type TokenProblem = "expired" | "sso" | "noAccess";
-
-export type PrSnapshot =
-  | { kind: "noToken" }
-  | { kind: "tokenProblem"; problem: TokenProblem; error: Error }
-  | { kind: "waiting"; issue: PollIssue | null }
-  | { kind: "ready"; prs: PullRequest[]; totalCount: number; updatedMs: number; issue: PollIssue | null };
-
-// The pull requests that wait for the user's review. The token states are in the PrSnapshot.
-export type ReviewSnapshot =
-  | { kind: "waiting"; issue: PollIssue | null }
-  | { kind: "ready"; prs: PullRequest[]; updatedMs: number; issue: PollIssue | null };
-
 function withIssue(snapshot: PrSnapshot, issue: PollIssue): PrSnapshot {
   return snapshot.kind === "waiting" || snapshot.kind === "ready" ? { ...snapshot, issue } : snapshot;
-}
-
-// Why a single failed poll adds no notice: see "When it updates" in docs/how-it-works.md.
-function withOfflineIssue<T extends { issue: PollIssue | null; updatedMs?: number }>(snapshot: T, failuresInRow: number): T {
-  const isOld = snapshot.updatedMs !== undefined && Date.now() - snapshot.updatedMs >= OFFLINE_AFTER_MS;
-  const isNoticeDue = failuresInRow >= OFFLINE_AFTER_FAILURES || isOld || snapshot.issue !== null;
-  return isNoticeDue ? { ...snapshot, issue: { kind: "offline" } } : snapshot;
 }
 
 // Why a failure on GitHub's side is tried again: see "When it updates" in docs/how-it-works.md.
@@ -204,7 +182,7 @@ export class Poller {
         return { ...this.currentReview, issue: { kind: "rateLimited", untilMs: error.resetMs } };
       }
       this.failedReviewSearchesInRow += 1;
-      return withOfflineIssue(this.currentReview, this.failedReviewSearchesInRow);
+      return withOfflineIssue(this.currentReview, this.failedReviewSearchesInRow, OFFLINE_AFTER_MS);
     }
   }
 
@@ -224,7 +202,7 @@ export class Poller {
     }
     this.failedPollsInRow += 1;
     const current = this.current;
-    return current.kind === "waiting" || current.kind === "ready" ? withOfflineIssue(current, this.failedPollsInRow) : current;
+    return current.kind === "waiting" || current.kind === "ready" ? withOfflineIssue(current, this.failedPollsInRow, OFFLINE_AFTER_MS) : current;
   }
 
   private isPaused(): boolean {

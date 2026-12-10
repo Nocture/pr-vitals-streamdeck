@@ -1,19 +1,17 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { DEFAULT_BRANCH_RETRY_MS, DefaultBranches } from "./default-branches";
+import { DEFAULT_BRANCH_RETRY_MS, type DefaultBranchFetch, DefaultBranches } from "./default-branches";
 import { deployList } from "./deploy";
-import { fetchDefaultBranch } from "../github/rest";
 import { pullRequest, streamDeckMock } from "../test-support";
 
 vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock);
-vi.mock("../github/rest", () => ({ fetchDefaultBranch: vi.fn() }));
 
-const lookup = vi.mocked(fetchDefaultBranch);
+const lookup = vi.fn<DefaultBranchFetch>();
 const BILLING = { owner: "acme", repo: "billing" };
 let branches: DefaultBranches;
 
 beforeEach(() => {
   lookup.mockReset();
-  branches = new DefaultBranches();
+  branches = new DefaultBranches(lookup);
 });
 
 afterEach(() => vi.clearAllMocks());

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { KeyUpEvent, SendToPluginEvent, WillAppearEvent } from "@elgato/streamdeck";
 import { BUILD_LABEL } from "../build";
 import { SVG_DATA_PREFIX } from "../face/svg";
-import { POLL_INTERVAL_MS } from "../poller";
+import { POLL_INTERVAL_MS } from "../hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
 import type { ListKind } from "../profiles";
 import type { PropertyInspectorRequest } from "../property-inspector";

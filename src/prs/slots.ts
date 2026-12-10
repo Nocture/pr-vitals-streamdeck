@@ -5,10 +5,6 @@ export type SlotKey = { id: string; deviceId: string; row: number; column: numbe
 
 export type SlotContent = { kind: "pr"; pr: PullRequest } | { kind: "overflow"; count: number } | { kind: "empty" };
 
-export const MORE_PRS_URL = "https://github.com/pulls?q=is%3Aopen+is%3Apr+author%3A%40me+sort%3Acreated-desc";
-export const APPROVED_PRS_URL = "https://github.com/pulls?q=is%3Aopen+is%3Apr+author%3A%40me+review%3Aapproved";
-export const REVIEW_REQUESTS_URL = "https://github.com/pulls/review-requested";
-
 export function orderSlotKeys<Key extends SlotKey>(keys: Key[]): Key[] {
   return [...keys].sort(
     (first, second) =>

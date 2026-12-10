@@ -1,3 +1,4 @@
+import type { TokenFace } from "../hosts/host-source";
 import { cutToWidth } from "./fit-text";
 import { DIM, JIRA_BLUE, NEUTRAL, OFF_WHITE, RUNNING_TEXT, SOFT, UNLIT, WHITE, ZERO_VALUE } from "./colors";
 import { circle, keySvg, KEY_SIZE, path, rect, text } from "./svg";
@@ -75,8 +76,6 @@ export function renderBack(label: string | null): string {
   const labelLine = label === null ? "" : centered(label, 126, 13, DIM);
   return keySvg(background(NEUTRAL) + BACK_CHEVRON + centered("Back", 106, 20, OFF_WHITE) + labelLine);
 }
-
-export type TokenFace = "missing" | "expired" | "sso" | "noAccess";
 
 export const TOKEN_FACES: Record<TokenFace, { keyColor: string; lines: [string, string] }> = {
   missing: { keyColor: SOFT, lines: ["Add a", "token"] },

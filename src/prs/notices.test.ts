@@ -23,5 +23,6 @@ test("names the issue in a short notice", () => {
   expect(noticeOf({ kind: "offline" }, nowMs - 4 * MINUTE_MS, nowMs)).toBe("offline 4m");
   expect(noticeOf({ kind: "offline" }, null, nowMs)).toBe("offline");
   expect(noticeOf({ kind: "rateLimited", untilMs: new Date(2026, 10, 25, 14, 5).getTime() }, nowMs, nowMs)).toBe("paused to 14:05");
+  expect(noticeOf({ kind: "outdated" }, nowMs - 8 * HOUR_MS, nowMs)).toBe("8h old");
   expect(noticeOf(null, nowMs, nowMs)).toBeNull();
 });

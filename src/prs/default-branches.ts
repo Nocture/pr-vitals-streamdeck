@@ -1,16 +1,19 @@
 import streamDeck from "@elgato/streamdeck";
 import { messageOf } from "../log";
-import { fetchDefaultBranch } from "../github/rest";
 
 export const DEFAULT_BRANCH_RETRY_MS = 3_600_000;
 
+export type DefaultBranchFetch = (token: string, owner: string, repo: string) => Promise<string>;
 type Repo = { owner: string; repo: string };
 
+/** The default branch of each repo. Each host owns one, with its own fetch. */
 export class DefaultBranches {
   private token: string | null = null;
   private readonly branches = new Map<string, string>();
   private readonly failedAtMs = new Map<string, number>();
   private readonly inFlight = new Set<string>();
+
+  constructor(private readonly fetchDefaultBranch: DefaultBranchFetch) {}
 
   branchOf(owner: string, repo: string): string | undefined {
     return this.branches.get(keyOf(owner, repo));
@@ -41,7 +44,7 @@ export class DefaultBranches {
   private async lookUp(token: string, key: string, { owner, repo }: Repo, nowMs: number): Promise<boolean> {
     this.inFlight.add(key);
     try {
-      const branch = await fetchDefaultBranch(token, owner, repo);
+      const branch = await this.fetchDefaultBranch(token, owner, repo);
       if (token !== this.token) return false;
       this.branches.set(key, branch);
       this.failedAtMs.delete(key);

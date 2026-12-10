@@ -4,6 +4,7 @@ import { BUILD_LABEL } from "./build";
 import { guideFaces } from "./face/guide-faces";
 import { DEFAULT_SUMMARY_STYLES } from "./face/summary/index";
 import { TOKEN_PAGE_URL } from "./github/token-pages";
+import type { PrSourceOption } from "./hosts/host-source";
 
 export type PropertyInspectorRequest =
   | { event: "openTokenPage" }
@@ -12,9 +13,6 @@ export type PropertyInspectorRequest =
   | { event: "getGuideFaces" }
   | { event: "setRepoColor"; repo: string; color: string }
   | { event: "setSourceShown"; id: string; isShown: boolean };
-
-/** A place whose pull requests the keys can show, for "Show PRs from". */
-export type PrSourceOption = { id: string; label: string; isShown: boolean };
 
 /** What the account part of every settings page shows. The plugin sends it on request and after each change. */
 export type AccountView = {

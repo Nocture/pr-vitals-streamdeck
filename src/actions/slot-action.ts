@@ -10,26 +10,21 @@ import {
   renderNothingToReview,
   renderOverflow,
   renderTokenFace,
-  type TokenFace,
 } from "../face/other-faces";
 import { isAnimated, renderPrKey } from "../face/pr-face";
 import { keyImage } from "../face/svg";
-import { SSO_PAGE_URL, TOKEN_PAGE_URL } from "../github/token-pages";
+import type { TokenFace } from "../hosts/host-source";
 import type { PullRequest } from "../prs/pull-request";
 import { REDRAW_LABEL, warnOnFailure } from "../log";
 import type { PrStatus, StatusView } from "../pr-status";
 import type { ListKind } from "../profiles";
 import { answerPropertyInspector, type PropertyInspectorRequest } from "../property-inspector";
 import { noticeOf } from "../prs/notices";
-import { APPROVED_PRS_URL, MORE_PRS_URL, orderSlotKeys, REVIEW_REQUESTS_URL, type SlotContent, type SlotKey, slotContents } from "../prs/slots";
+import { orderSlotKeys, type SlotContent, type SlotKey, slotContents } from "../prs/slots";
 import type { KeySettings } from "../settings";
 
 export const JIRA_WINDOW_MS = 3_000;
 const SECOND_MS = 1_000;
-
-export function tokenPageOf(face: TokenFace): string {
-  return face === "sso" ? SSO_PAGE_URL : TOKEN_PAGE_URL;
-}
 
 type SlotFace =
   | SlotContent
@@ -43,7 +38,6 @@ type JiraWindow = { pr: PullRequest; secondsLeft: number; ticker: ReturnType<typ
 const EMPTY: SlotFace = { kind: "empty" };
 const NOTHING_APPROVED: SlotFace = { kind: "nothingApproved" };
 const NOTHING_TO_REVIEW: SlotFace = { kind: "nothingToReview" };
-const OVERFLOW_URLS: Record<ListKind, string> = { mine: MORE_PRS_URL, deploy: APPROVED_PRS_URL, review: REVIEW_REQUESTS_URL };
 
 /**
  * A key that fills itself with one pull request of a list. The slot keys of an action show the list in key order.
@@ -137,13 +131,13 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
       case "pr":
         return face.pr.url;
       case "overflow":
-        return OVERFLOW_URLS[this.list];
+        return this.status.listUrl(this.list);
       case "nothingApproved":
-        return APPROVED_PRS_URL;
+        return this.status.listUrl("deploy");
       case "nothingToReview":
-        return REVIEW_REQUESTS_URL;
+        return this.status.listUrl("review");
       case "token":
-        return tokenPageOf(face.face);
+        return this.status.tokenPageOf(face.face);
       case "noData":
       case "empty":
         return null;

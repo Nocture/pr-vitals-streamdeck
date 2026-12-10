@@ -1,20 +1,18 @@
 import streamDeck, { action, SingletonAction } from "@elgato/streamdeck";
 import type { KeyAction, KeyUpEvent, SendToPluginEvent, WillAppearEvent } from "@elgato/streamdeck";
 import { KeyPainter } from "../face/key-painter";
-import type { TokenFace } from "../face/other-faces";
 import { renderSummaryLoading, renderSummaryStale, renderSummaryToken, type StaleNotice, SUMMARY_NAMES } from "../face/summary/connection";
 import { isSummaryAnimated, renderSummary, type SummaryData, type SummaryStyle, summaryStyleOf } from "../face/summary/index";
 import { keyImage } from "../face/svg";
+import type { ReviewIssue, TokenFace } from "../hosts/host-source";
 import type { PullRequest } from "../prs/pull-request";
 import { warnOnFailure } from "../log";
-import type { PollIssue } from "../poller";
 import type { PrStatus, StatusView } from "../pr-status";
 import { bundledProfileOf, type ListKind, SUMMARY_ACTION_UUIDS } from "../profiles";
 import { answerPropertyInspector, type PropertyInspectorRequest } from "../property-inspector";
 import { formatClock, noticeOf } from "../prs/notices";
 import { summarizeDeploy, summarizeMine, summarizeReview } from "../prs/summary";
 import type { GlobalSettings, KeySettings } from "../settings";
-import { tokenPageOf } from "./slot-action";
 
 // A face with a notice is stale: the key shows it dimmed, with the notice below.
 type SummaryFace =
@@ -49,7 +47,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   override async onKeyUp(ev: KeyUpEvent<KeySettings>): Promise<void> {
     const face = this.face();
     if (face.kind === "token") {
-      await warnOnFailure(streamDeck.system.openUrl(tokenPageOf(face.face)), "Opening the link");
+      await warnOnFailure(streamDeck.system.openUrl(this.status.tokenPageOf(face.face)), "Opening the link");
       return;
     }
     const { device } = ev.action;
@@ -145,7 +143,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   }
 }
 
-function staleNoticeOf(issue: PollIssue | null, updatedMs: number | null): StaleNotice | null {
+function staleNoticeOf(issue: ReviewIssue | null, updatedMs: number | null): StaleNotice | null {
   if (issue?.kind === "rateLimited") return { kind: "paused", untilText: `until ${formatClock(issue.untilMs)}` };
   const text = noticeOf(issue, updatedMs, Date.now());
   return text === null ? null : { kind: "offline", text };

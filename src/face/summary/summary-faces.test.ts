@@ -4,7 +4,8 @@ import { summarizeDeploy, summarizeMine, summarizeReview } from "../../prs/summa
 import { textWidth } from "../fit-text";
 import { KEY_SIZE } from "../svg";
 import { pullRequest, svgTexts } from "../../test-support";
-import { TOKEN_FACES, type TokenFace } from "../other-faces";
+import type { TokenFace } from "../../hosts/host-source";
+import { TOKEN_FACES } from "../other-faces";
 import { renderSummaryLoading, renderSummaryStale, renderSummaryToken } from "./connection";
 import { isSummaryAnimated, renderSummary, summaryStyleOf, type SummaryData } from "./index";
 import { SUMMARY_MIN_TEXT } from "./parts";

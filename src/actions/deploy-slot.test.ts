@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
 import type { KeyUpEvent, WillAppearEvent } from "@elgato/streamdeck";
 import { SVG_DATA_PREFIX } from "../face/svg";
+import { APPROVED_PRS_URL } from "../github/pages";
 import { GITHUB_API_URL } from "../github/rest";
-import { POLL_INTERVAL_MS } from "../poller";
+import { POLL_INTERVAL_MS } from "../hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
-import { APPROVED_PRS_URL } from "../prs/slots";
 import type { KeySettings } from "../settings";
 import { createKey, type FakeKey, githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
 import { DeploySlotAction } from "./deploy-slot";
