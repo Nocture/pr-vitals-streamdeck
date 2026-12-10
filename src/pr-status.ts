@@ -55,6 +55,8 @@ export class PrStatus implements PropertyInspectorHost {
     () => this.accountChanged(),
   );
   private readonly store = new SettingsStore(() => this.settingsChanged());
+  // The set-up hosts that a visible key shows. See updateHostVisibility.
+  private shownHosts: Host[] = [];
   private appearTimer: ReturnType<typeof setTimeout> | null = null;
   // A settings page asks for the account when it opens, so a change sends only a view that differs from this one.
   private sentAccountJson: string | null = null;
@@ -264,10 +266,10 @@ export class PrStatus implements PropertyInspectorHost {
   // The token check is the exception: the first key that shows data checks the token of each set-up account.
   private updateHostVisibility(): void {
     const shownChoices = this.views.flatMap((view) => view.shownChoices());
-    const shownHosts = this.setUpHostsOf(shownChoices);
+    this.shownHosts = this.setUpHostsOf(shownChoices);
     const reviewHosts = this.setUpHostsOf(this.reviewViews.flatMap((view) => view.shownChoices()));
     for (const source of this.hosts) {
-      source.setVisible(shownHosts.includes(source.host));
+      source.setVisible(this.shownHosts.includes(source.host));
       source.setReviewVisible(reviewHosts.includes(source.host));
     }
     if (shownChoices.length > 0) this.account.activate();
@@ -339,7 +341,9 @@ export class PrStatus implements PropertyInspectorHost {
       this.store.colorNewRepos(this.shownPrs().map((pr) => pr.repository));
       this.account.retryIfUnreachable(nowMs);
       this.account.refreshProjects(nowMs);
-      for (const source of readyHosts) void warnOnFailure(this.loadDefaultBranches(source), "Loading the default branches");
+      // A host that no visible key shows keeps its old ready snapshot, and gets no call.
+      const shownReadyHosts = readyHosts.filter(({ host }) => this.shownHosts.includes(host));
+      for (const source of shownReadyHosts) void warnOnFailure(this.loadDefaultBranches(source), "Loading the default branches");
       void warnOnFailure(this.refreshJiraStatuses(), JIRA_REFRESH_LABEL);
     }
     void warnOnFailure(this.redrawAll(), REDRAW_LABEL);

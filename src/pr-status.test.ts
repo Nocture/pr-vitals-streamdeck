@@ -19,6 +19,7 @@ import { FRAME_MS } from "./frame-timer";
 import { REVIEW_REQUESTS_URL } from "./github/pages";
 import { MY_PRS_SEARCH, REVIEW_SEARCH } from "./github/query";
 import { JIRA_INTERVAL_MS, JIRA_NEW_TICKET_WAIT_MS } from "./jira/statuses";
+import { DEFAULT_BRANCH_RETRY_MS } from "./hosts/default-branches";
 import { POLL_INTERVAL_MS } from "./hosts/github-poller";
 import { MIN_SCAN_INTERVAL_MS } from "./hosts/review-scanner";
 import { APPEAR_SETTLE_MS, PrStatus, type StatusView } from "./pr-status";
@@ -562,6 +563,22 @@ test("a remembered GitHub choice stops the Bitbucket polls of a follow view", as
   bitbucket.mockClear();
   await vi.advanceTimersByTimeAsync(2 * MIN_SCAN_INTERVAL_MS);
   expect(bitbucket).not.toHaveBeenCalled();
+});
+
+test("a host that no key shows gets no repository call", async () => {
+  const approved = { ...BITBUCKET_PR, reviewDecision: "APPROVED", mergeStateStatus: "CLEAN" } as const;
+  const bitbucketList = bitbucketAnswers([approved]);
+  // The default branch lookup fails, so it is due again after DEFAULT_BRANCH_RETRY_MS.
+  const bitbucket = vi.fn<OtherFetch>((url, init) => (isRepositoryUrl(url) ? json(500, {}) : bitbucketList(url, init)));
+  stubHosts(githubAnswers([prNode()]), bitbucket);
+  let choices: AccountChoice[] = ["all"];
+  const status = await startWith(BOTH_TOKENS, { ...createView(false), shownChoices: () => choices });
+  expect(bitbucket.mock.calls.some(([url]) => isRepositoryUrl(url))).toBe(true);
+  choices = ["github"];
+  status.keysChanged();
+  bitbucket.mockClear();
+  await vi.advanceTimersByTimeAsync(DEFAULT_BRANCH_RETRY_MS + POLL_INTERVAL_MS);
+  expect(bitbucket.mock.calls.filter(([url]) => isRepositoryUrl(url))).toEqual([]);
 });
 
 test("with only the two tokens, a resolved Jira ticket redraws the keys with the tick", async () => {
