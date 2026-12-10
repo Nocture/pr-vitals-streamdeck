@@ -80,8 +80,8 @@ field on the **Account** tab is not empty, also when the token does not work.
 - Each group has its own order and its own list. It fills its keys from the first pull request of that list. Its last
   key counts the pull requests that do not fit.
 - A group can span more than one deck.
-- For example, three PR slots set to GitHub show your three newest GitHub pull requests. Three PR slots set to
-  Bitbucket, on the same page, show your three newest Bitbucket pull requests.
+- For example, the PR slots set to GitHub fill from your newest GitHub pull request. The PR slots set to Bitbucket,
+  on the same page, fill from your newest Bitbucket pull request.
 
 ## The band
 
