@@ -46,9 +46,23 @@ test.each([
 });
 
 test("the band shows the name, the count and the GitHub cap", () => {
-  const band = headerBand("My PRs", "passed", 0, 0, "27");
+  const band = headerBand("My PRs", "github", "passed", 0, 0, "27");
   expect(svgTexts(band)).toEqual(["My PRs", "27"]);
   expect(band).toMatch(/<rect x="116"[^>]*fill-opacity="0.28"/);
+  expect(band).toContain('<path d="M130 4.5');
+});
+
+test("the band of Bitbucket has the blue cap and no mark", () => {
+  const band = headerBand("My PRs", "bitbucket", "passed", 0, 0, "27");
+  expect(svgTexts(band)).toEqual(["My PRs", "27"]);
+  expect(band).toMatch(/<rect x="116"[^>]*fill="#0052cc"/);
+  expect(band).not.toContain("<path");
+});
+
+test("the band of a key for two hosts has no cap", () => {
+  const band = headerBand("My PRs", null, "passed", 0, 0, "27");
+  expect(band).not.toContain('x="116"');
+  expect(band).not.toContain("<path");
 });
 
 test("a chip row falls back to 18 px when it is too wide", () => {

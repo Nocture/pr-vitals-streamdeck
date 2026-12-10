@@ -1,3 +1,4 @@
+import type { Host } from "../../prs/pull-request";
 import type { DeploySummary, MySummary, ReviewSummary } from "../../prs/summary";
 import { minePipeline } from "../../prs/summary";
 import { BOARD, FAINT, PASSED, TILE_OFF, TO_REVIEW, WHITE } from "../colors";
@@ -59,11 +60,11 @@ function totalFill(summary: MySummary): string {
   return isCalm ? CALM_TOTAL : BUSY_TOTAL;
 }
 
-export function scoreboardMine(summary: MySummary, frame: number): string {
+export function scoreboardMine(summary: MySummary, frame: number, cap: Host | null): string {
   const share = summary.runningShare;
   return (
     rect(0, 0, KEY_SIZE, KEY_SIZE, BOARD) +
-    headerBand("My PRs", minePipeline(summary), share, frame) +
+    headerBand("My PRs", cap, minePipeline(summary), share, frame) +
     tiles(
       [
         { kind: "open", count: summary.open, fill: totalFill(summary) },
@@ -76,7 +77,7 @@ export function scoreboardMine(summary: MySummary, frame: number): string {
   );
 }
 
-export function scoreboardDeploy(summary: DeploySummary, frame: number): string {
+export function scoreboardDeploy(summary: DeploySummary, frame: number, cap: Host | null): string {
   const share = summary.runningShare;
   const pipelineTile: Tile =
     summary.failing > 0
@@ -84,7 +85,7 @@ export function scoreboardDeploy(summary: DeploySummary, frame: number): string 
       : { kind: "running", count: summary.running, share };
   return (
     rect(0, 0, KEY_SIZE, KEY_SIZE, BOARD) +
-    headerBand("Deploy", summary.pipeline, share, frame) +
+    headerBand("Deploy", cap, summary.pipeline, share, frame) +
     tiles(
       [
         { kind: "ready", count: summary.ready },
@@ -97,11 +98,11 @@ export function scoreboardDeploy(summary: DeploySummary, frame: number): string 
   );
 }
 
-export function scoreboardReview(summary: ReviewSummary, frame: number): string {
+export function scoreboardReview(summary: ReviewSummary, frame: number, cap: Host | null): string {
   const share = summary.runningShare;
   return (
     rect(0, 0, KEY_SIZE, KEY_SIZE, BOARD) +
-    headerBand("Review", summary.pipeline, share, frame) +
+    headerBand("Review", cap, summary.pipeline, share, frame) +
     tiles(
       [
         { kind: "review", count: summary.waiting, fill: summary.waiting > 0 ? TO_REVIEW : DRAFTS_TOTAL },

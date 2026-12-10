@@ -1,4 +1,6 @@
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
+import { textWidth } from "./face/fit-text";
+import { KEY_SIZE } from "./face/svg";
 import { VIEWER_LOGIN_QUERY, VIEWER_QUERY } from "./github/query";
 import type { PullRequest } from "./prs/pull-request";
 
@@ -91,6 +93,19 @@ export function svgTexts(svg: string): string[] {
   return [...svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(([, content]) =>
     content.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&"),
   );
+}
+
+const TEXT_ELEMENT = /<text x="([\d.-]+)" y="[\d.-]+" text-anchor="(\w+)" font-family="Arial" font-size="(\d+)"[^>]*>([^<]*)<\/text>/g;
+
+// Each text of the face is at least minSize and lies inside the key.
+export function expectTextFitsKey(face: string, minSize: number): void {
+  for (const [, x, anchor, size, content] of face.matchAll(TEXT_ELEMENT)) {
+    const width = textWidth(content, Number(size));
+    const left = anchor === "middle" ? Number(x) - width / 2 : anchor === "end" ? Number(x) - width : Number(x);
+    expect(Number(size), content).toBeGreaterThanOrEqual(minSize);
+    expect(left, content).toBeGreaterThanOrEqual(0);
+    expect(left + width, content).toBeLessThanOrEqual(KEY_SIZE);
+  }
 }
 
 const PR_SLOT_MANIFEST_ID = "com.nocture.prvitals.pr-slot";

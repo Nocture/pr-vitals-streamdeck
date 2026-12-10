@@ -14,7 +14,7 @@ import { type PrKeyView, renderPrKey } from "../src/face/pr-face";
 import { DEFAULT_SUMMARY_STYLES, renderSummary, type SummaryData, type SummaryStyle } from "../src/face/summary/index";
 import { KEY_SIZE } from "../src/face/svg";
 import { FRAME_MS } from "../src/frame-timer";
-import type { PullRequest } from "../src/prs/pull-request";
+import { HOST_NAMES, type Host, type PullRequest } from "../src/prs/pull-request";
 import { deployList } from "../src/prs/deploy";
 import { finishedShareOf, leadOf, type Pipeline, pipelineOf, problemOf, type Review, reviewOf } from "../src/prs/derive";
 import { type SlotContent, slotContents } from "../src/prs/slots";
@@ -22,6 +22,9 @@ import { summarizeDeploy, summarizeMine, summarizeReview } from "../src/prs/summ
 
 const OUTPUT_DIRECTORY = fileURLToPath(new URL("../docs/images/", import.meta.url));
 const FRAME = 0;
+// The images show the keys of a user with a GitHub account.
+const README_CAP: Host = "github";
+const README_HOST_NAME = HOST_NAMES[README_CAP];
 const FONT = "Segoe UI, Helvetica, Arial, sans-serif";
 const DECK_COLOR = "#0c0c0d";
 const CAPTION_COLOR = "#c4c4ca";
@@ -462,10 +465,10 @@ function problemsImage(): string {
     {
       heading: "Token problems (the first key)",
       keys: [
-        [renderTokenFace("missing"), "No token|press to make one"],
-        [renderTokenFace("expired"), "Token expired|press to make a new one"],
-        [renderTokenFace("sso"), "Token needs SSO|press to authorise it"],
-        [renderTokenFace("noAccess"), "Token has no access|press to make a new one"],
+        [renderTokenFace("missing", null), "No token|press to make one"],
+        [renderTokenFace("expired", null), "Token expired|press to make a new one"],
+        [renderTokenFace("sso", null), "Token needs SSO|press to authorise it"],
+        [renderTokenFace("noAccess", null), "Token has no access|press to make a new one"],
       ],
     },
   ]);
@@ -621,7 +624,7 @@ function summaryImage(groups: SummaryGroup[]): string {
       content +=
         label(state.name, [center, SHEET_MARGIN + STATE_NAME_BASELINE], HEADING, "middle") +
         caption(state.caption, [center, SHEET_MARGIN + STATE_CAPTION_TOP]) +
-        SUMMARY_STYLE_ROWS.map(({ style }, row) => placeKey(renderSummary(state.data, style, FRAME), [x, rowTop(row)])).join("");
+        SUMMARY_STYLE_ROWS.map(({ style }, row) => placeKey(renderSummary(state.data, style, FRAME, README_CAP), [x, rowTop(row)])).join("");
     });
     left += group.states.length * SUMMARY_PITCH + STATE_GROUP_GAP;
   }
@@ -649,7 +652,7 @@ function deployKeysImage(): string {
   const decks: CaptionedDeck[] = [
     {
       heading: "Approved PRs",
-      keys: [renderBack(DEPLOY_BACK), ...APPROVED_SAMPLES.map(prKey), renderOverflow(MORE_APPROVED_PRS)],
+      keys: [renderBack(DEPLOY_BACK), ...APPROVED_SAMPLES.map(prKey), renderOverflow(MORE_APPROVED_PRS, README_HOST_NAME)],
       caption: "Ready PRs come first.|Then the blocked ones.",
     },
     {
@@ -718,7 +721,7 @@ function boardKey(pr: PullRequest, frame: number): string {
 
 function slotFace(content: SlotContent, frame: number): string {
   if (content.kind === "pr") return boardKey(content.pr, frame);
-  if (content.kind === "overflow") return renderOverflow(content.count);
+  if (content.kind === "overflow") return renderOverflow(content.count, README_HOST_NAME);
   return renderEmptySlot();
 }
 
@@ -746,8 +749,8 @@ function overviewImage(): string {
   const deployCenter = deployLeft + deckSpan(NEO.columns) / 2;
   const mineCenter = mineLeft + deckSpan(MK2.columns) / 2;
   const summaryKeys = [
-    renderSummary(deploy(BOARD_DEPLOY_PRS), DEFAULT_SUMMARY_STYLES.deploy, FRAME),
-    renderSummary(mine(BOARD_PRS), DEFAULT_SUMMARY_STYLES.mine, FRAME),
+    renderSummary(deploy(BOARD_DEPLOY_PRS), DEFAULT_SUMMARY_STYLES.deploy, FRAME, README_CAP),
+    renderSummary(mine(BOARD_PRS), DEFAULT_SUMMARY_STYLES.mine, FRAME, README_CAP),
   ];
   const summaryWidth = spanOf(summaryKeys.length);
   const summaryLeft = Math.round((deployCenter + mineCenter - summaryWidth) / 2);
@@ -819,8 +822,8 @@ function blankKey(): string {
 function tourKeys({ view, jiraSeconds }: TourStep, frame: number): string[] {
   if (view === "profile") {
     const keys = Array.from({ length: MK2.columns * MK2.rows }, blankKey);
-    keys[MY_PRS_KEY] = renderSummary(mine(BOARD_PRS), DEFAULT_SUMMARY_STYLES.mine, frame);
-    keys[DEPLOY_KEY] = renderSummary(deploy(BOARD_DEPLOY_PRS), DEFAULT_SUMMARY_STYLES.deploy, frame);
+    keys[MY_PRS_KEY] = renderSummary(mine(BOARD_PRS), DEFAULT_SUMMARY_STYLES.mine, frame, README_CAP);
+    keys[DEPLOY_KEY] = renderSummary(deploy(BOARD_DEPLOY_PRS), DEFAULT_SUMMARY_STYLES.deploy, frame, README_CAP);
     return keys;
   }
   const keys =

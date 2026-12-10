@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { PrSnapshot, ReviewSnapshot } from "../hosts/host-source";
 import { pullRequest } from "../test-support";
-import { hasNoData, hostListOf, mergeLists, type HostList } from "./list-state";
-import type { PullRequest } from "./pull-request";
+import { hasNoData, hasOnlyOldData, hostListOf, mergeLists, type HostList, type HostNotice } from "./list-state";
+import type { Host, PullRequest } from "./pull-request";
 
 const byNumber = (prs: PullRequest[]) => [...prs].sort((a, b) => a.number - b.number);
 const githubPr = pullRequest({ host: "github", number: 2 });
@@ -242,5 +242,23 @@ describe("hasNoData", () => {
     [{ host: "github", kind: "outdated", updatedMs: 1 }, false],
   ] as const)("%j has no data: %s", (notice, expected) => {
     expect(hasNoData(notice)).toBe(expected);
+  });
+});
+
+describe("hasOnlyOldData", () => {
+  const githubOffline: HostNotice = { host: "github", kind: "offline", updatedMs: 1 };
+  const bitbucketLoading: HostNotice = { host: "bitbucket", kind: "loading" };
+  const bitbucketOutdated: HostNotice = { host: "bitbucket", kind: "outdated", updatedMs: 1 };
+  const both: Host[] = ["github", "bitbucket"];
+
+  test.each([
+    ["one host with old data shows only old data", [githubOffline], ["github"], true],
+    ["one host with fresh data shows fresh data", [], ["github"], false],
+    ["old data beside a host without data shows only old data", [githubOffline, bitbucketLoading], both, true],
+    ["fresh data beside a host without data shows fresh data", [bitbucketLoading], both, false],
+    ["fresh data beside old data shows fresh data", [bitbucketOutdated], both, false],
+    ["old data on both hosts shows only old data", [githubOffline, bitbucketOutdated], both, true],
+  ] as const)("%s", (_, notices, hosts, expected) => {
+    expect(hasOnlyOldData([...notices], [...hosts])).toBe(expected);
   });
 });

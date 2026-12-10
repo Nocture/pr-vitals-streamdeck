@@ -4,8 +4,8 @@ import type { PrKeyView } from "./face/pr-face";
 import { FrameTimer } from "./frame-timer";
 import { BitbucketHost } from "./hosts/bitbucket-host";
 import { GitHubHost } from "./hosts/github-host";
-import type { HostSource, PrSnapshot, ReviewSnapshot, TokenFace } from "./hosts/host-source";
-import { HOSTS, type Host, type PullRequest } from "./prs/pull-request";
+import type { HostSource, TokenFace } from "./hosts/host-source";
+import { HOST_NAMES, HOSTS, type Host, type PullRequest } from "./prs/pull-request";
 import { browseUrlOf } from "./jira/client";
 import { JiraStatuses } from "./jira/statuses";
 import { REDRAW_LABEL, warnOnFailure } from "./log";
@@ -71,35 +71,18 @@ export class PrStatus implements PropertyInspectorHost {
     return this.store.settings;
   }
 
-  // Temporary: the actions read GitHub alone until they read listState.
-  get snapshot(): PrSnapshot {
-    return this.sources.github.snapshot;
-  }
-
-  // Temporary, as snapshot.
-  get reviewSnapshot(): ReviewSnapshot {
-    return this.sources.github.reviewSnapshot;
-  }
-
-  // Temporary, as snapshot.
-  deployPrs(): PullRequest[] {
-    const { snapshot } = this;
-    return snapshot.kind === "ready" ? deployList(snapshot.prs, (pr) => this.sources.github.defaultBranchOf(pr)) : [];
-  }
-
-  // Temporary, as snapshot.
-  listUrl(list: ListKind): string {
-    return this.sources.github.listUrl(list);
-  }
-
   get frame(): number {
     return this.frames.frame;
   }
 
-  /** The list of a key: one entry per host of its choice, merged. "all" counts each set-up host. */
+  /** The hosts that a key of the choice counts. "all" counts each set-up host. */
+  hostsOf(choice: AccountChoice): Host[] {
+    return choice === "all" ? this.setUpHosts() : [choice];
+  }
+
+  /** The list of a key: one entry per host of its choice, merged. */
   listState(list: ListKind, choice: AccountChoice): ListState {
-    const hosts = choice === "all" ? this.setUpHosts() : [choice];
-    const entries = hosts.map((host) => {
+    const entries = this.hostsOf(choice).map((host) => {
       const source = this.sources[host];
       const deployOf = (prs: PullRequest[]) => deployList(prs, (pr) => source.defaultBranchOf(pr));
       return { host, list: hostListOf(source.snapshot, source.reviewSnapshot, list, deployOf) };
@@ -118,6 +101,12 @@ export class PrStatus implements PropertyInspectorHost {
   /** Whether a face names the host of a notice: only while both accounts are set up. */
   isHostNamed(): boolean {
     return this.setUpHosts().length === HOSTS.length;
+  }
+
+  /** The name that a face gives a host: while both accounts are set up, or for a host that is not set up. */
+  hostNameOf(host: Host | null): string | null {
+    if (host === null) return null;
+    return this.isHostNamed() || !this.setUpHosts().includes(host) ? HOST_NAMES[host] : null;
   }
 
   /** The one host that the choice counts, or null when it counts two hosts or none. */

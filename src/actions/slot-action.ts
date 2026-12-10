@@ -3,6 +3,7 @@ import type { KeyAction, KeyUpEvent, SendToPluginEvent, WillAppearEvent, WillDis
 import { KeyPainter } from "../face/key-painter";
 import {
   renderEmptySlot,
+  renderHostNotice,
   type JiraWindowKind,
   renderJiraWindow,
   renderNoData,
@@ -14,12 +15,13 @@ import {
 import { isAnimated, renderPrKey } from "../face/pr-face";
 import { keyImage } from "../face/svg";
 import type { TokenFace } from "../hosts/host-source";
-import type { PullRequest } from "../prs/pull-request";
+import { HOST_NAMES, type Host, type PullRequest } from "../prs/pull-request";
 import { REDRAW_LABEL, warnOnFailure } from "../log";
 import type { PrStatus, StatusView } from "../pr-status";
 import type { ListKind } from "../profiles";
 import { answerPropertyInspector, type PropertyInspectorRequest } from "../property-inspector";
-import { noticeOf } from "../prs/notices";
+import { type AccountChoice, hasNoData, type HostNotice, type ListState } from "../prs/list-state";
+import { noticeText } from "../prs/notices";
 import { orderSlotKeys, type SlotContent, type SlotKey, slotContents } from "../prs/slots";
 import type { KeySettings } from "../settings";
 
@@ -30,14 +32,17 @@ type SlotFace =
   | SlotContent
   | { kind: "nothingApproved" }
   | { kind: "nothingToReview" }
-  | { kind: "token"; face: TokenFace }
-  | { kind: "noData"; notice: string };
+  | { kind: "token"; host: Host | null; face: TokenFace }
+  | { kind: "noData"; notice: HostNotice };
 type Slot = { key: KeyAction<KeySettings>; face: SlotFace };
 type JiraWindow = { pr: PullRequest; secondsLeft: number; ticker: ReturnType<typeof setInterval> };
 
 const EMPTY: SlotFace = { kind: "empty" };
-const NOTHING_APPROVED: SlotFace = { kind: "nothingApproved" };
-const NOTHING_TO_REVIEW: SlotFace = { kind: "nothingToReview" };
+const EMPTY_LIST_FACES: Record<ListKind, SlotFace> = {
+  mine: EMPTY,
+  deploy: { kind: "nothingApproved" },
+  review: { kind: "nothingToReview" },
+};
 
 /**
  * A key that fills itself with one pull request of a list. The slot keys of an action show the list in key order.
@@ -46,6 +51,7 @@ const NOTHING_TO_REVIEW: SlotFace = { kind: "nothingToReview" };
  */
 export abstract class SlotAction extends SingletonAction<KeySettings> implements StatusView {
   protected abstract readonly list: ListKind;
+  private readonly choice: AccountChoice = "all";
   private readonly painter = new KeyPainter();
   private readonly jiraWindows = new Map<string, JiraWindow>();
 
@@ -65,8 +71,7 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
   }
 
   override async onKeyUp(ev: KeyUpEvent<KeySettings>): Promise<void> {
-    const url = this.press(ev.action.id);
-    if (url !== null) await warnOnFailure(streamDeck.system.openUrl(url), "Opening the link");
+    for (const url of this.press(ev.action.id)) await warnOnFailure(streamDeck.system.openUrl(url), "Opening the link");
     await warnOnFailure(this.redraw(), REDRAW_LABEL);
   }
 
@@ -95,17 +100,18 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     }
   }
 
-  // Returns the link that the press opens. A press in the Jira window closes it. A press on a pull request opens one.
-  private press(keyId: string): string | null {
+  // Returns the links that the press opens. A press in the Jira window closes it. A press on a pull request opens one.
+  private press(keyId: string): string[] {
     const jiraWindow = this.jiraWindows.get(keyId);
     if (jiraWindow !== undefined) {
       this.closeJiraWindow(keyId);
-      return this.status.jiraUrlOf(jiraWindow.pr);
+      const jiraUrl = this.status.jiraUrlOf(jiraWindow.pr);
+      return jiraUrl === null ? [] : [jiraUrl];
     }
     const face = this.faceOf(keyId);
-    if (face === undefined) return null;
+    if (face === undefined) return [];
     if (face.kind === "pr") this.openJiraWindow(keyId, face.pr);
-    return this.urlOf(face);
+    return this.urlsOf(face);
   }
 
   private openJiraWindow(keyId: string, pr: PullRequest): void {
@@ -126,21 +132,21 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     this.jiraWindows.delete(keyId);
   }
 
-  private urlOf(face: SlotFace): string | null {
+  private urlsOf(face: SlotFace): string[] {
     switch (face.kind) {
       case "pr":
-        return face.pr.url;
+        return [face.pr.url];
       case "overflow":
-        return this.status.listUrl(this.list);
       case "nothingApproved":
-        return this.status.listUrl("deploy");
       case "nothingToReview":
-        return this.status.listUrl("review");
+        return this.status.listUrls(this.list, this.choice);
       case "token":
-        return this.status.tokenPageOf("github", face.face);
+        return [this.status.tokenPageOf(face.host, face.face)];
+      case "notice":
+        return face.notice.kind === "token" ? [this.status.tokenPageOf(face.notice.host, face.notice.face)] : [];
       case "noData":
       case "empty":
-        return null;
+        return [];
     }
   }
 
@@ -157,16 +163,22 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     switch (face.kind) {
       case "pr":
         return renderPrKey(this.status.viewOf(face.pr), this.status.frame);
-      case "overflow":
-        return renderOverflow(face.count);
+      case "overflow": {
+        const cap = this.status.capFor(this.choice);
+        return renderOverflow(face.count, cap === null ? null : HOST_NAMES[cap]);
+      }
       case "nothingApproved":
         return renderNothingApproved();
       case "nothingToReview":
         return renderNothingToReview();
       case "token":
-        return renderTokenFace(face.face);
+        return renderTokenFace(face.face, this.status.hostNameOf(face.host));
+      case "notice": {
+        const { notice } = face;
+        return renderHostNotice(this.status.hostNameOf(notice.host), noticeText(notice, Date.now()), notice.kind === "token");
+      }
       case "noData":
-        return renderNoData(face.notice);
+        return renderNoData(noticeText(face.notice, Date.now()));
       case "empty":
         return renderEmptySlot();
     }
@@ -194,37 +206,24 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
   }
 
   private facesFor(slotCount: number): SlotFace[] {
-    const snapshot = this.status.snapshot;
-    switch (snapshot.kind) {
+    const state = this.status.listState(this.list, this.choice);
+    switch (state.kind) {
+      case "token":
+        return firstSlotFaces(slotCount, { kind: "token", host: state.host, face: state.face });
+      case "waiting":
+        return firstSlotFaces(slotCount, state.notice === null ? EMPTY : { kind: "noData", notice: state.notice });
       case "ready":
-        if (this.list === "mine") return slotContents(snapshot.prs, slotCount, snapshot.totalCount);
-        if (this.list === "review") return this.reviewFaces(slotCount);
-        return this.deployFaces(slotCount, noticeOf(snapshot.issue, snapshot.updatedMs, Date.now()));
-      case "noToken":
-        return firstSlotFaces(slotCount, { kind: "token", face: "missing" });
-      case "tokenProblem":
-        return firstSlotFaces(slotCount, { kind: "token", face: snapshot.problem });
-      case "waiting": {
-        const notice = noticeOf(snapshot.issue, null, Date.now());
-        return firstSlotFaces(slotCount, notice === null ? EMPTY : { kind: "noData", notice });
-      }
+        return this.readyFaces(state, slotCount);
     }
   }
 
-  // With a notice, the data is old, so an empty list does not prove that nothing is approved.
-  private deployFaces(slotCount: number, notice: string | null): SlotFace[] {
-    const prs = this.status.deployPrs();
-    if (prs.length > 0) return slotContents(prs, slotCount, prs.length);
-    return firstSlotFaces(slotCount, notice === null ? NOTHING_APPROVED : { kind: "noData", notice });
-  }
-
-  // The review requests have their own snapshot. As on Deploy, an empty list with a notice proves nothing.
-  private reviewFaces(slotCount: number): SlotFace[] {
-    const review = this.status.reviewSnapshot;
-    if (review.kind === "ready" && review.prs.length > 0) return slotContents(review.prs, slotCount, review.prs.length);
-    const notice = noticeOf(review.issue, review.kind === "ready" ? review.updatedMs : null, Date.now());
-    if (notice !== null) return firstSlotFaces(slotCount, { kind: "noData", notice });
-    return firstSlotFaces(slotCount, review.kind === "ready" ? NOTHING_TO_REVIEW : EMPTY);
+  // A notice without data takes the last key. Without pull requests, a notice means that the list proves nothing,
+  // so the first key says "No data". My PRs never had an empty-list face, so only a host without data counts there.
+  private readyFaces({ prs, totalCount, notices }: Extract<ListState, { kind: "ready" }>, slotCount: number): SlotFace[] {
+    const noDataNotice = notices.find(hasNoData) ?? null;
+    if (prs.length > 0) return slotContents(prs, slotCount, totalCount, noDataNotice);
+    const notice = this.list === "mine" ? noDataNotice : (notices[0] ?? null);
+    return firstSlotFaces(slotCount, notice === null ? EMPTY_LIST_FACES[this.list] : { kind: "noData", notice });
   }
 }
 

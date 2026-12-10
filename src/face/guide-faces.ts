@@ -1,3 +1,4 @@
+import type { Host } from "../prs/pull-request";
 import type { DeploySummary, MySummary, ReviewSummary } from "../prs/summary";
 import { renderBack, renderJiraWindow } from "./other-faces";
 import { renderPrKey } from "./pr-face";
@@ -22,8 +23,8 @@ const DEPLOY: DeploySummary = {
 };
 const REVIEW: ReviewSummary = { waiting: 3, failing: 1, running: 0, passed: 2, noChecks: 0, runningShare: 0, pipeline: "failing" };
 
-/** Each face as an image address for an <img>. */
-export function guideFaces(): Record<string, string> {
+/** Each face as an image address for an <img>. The summary faces have the cap of the user's account. */
+export function guideFaces(cap: Host | null): Record<string, string> {
   const faces: Record<string, string> = {
     prKey: renderPrKey(
       {
@@ -44,9 +45,9 @@ export function guideFaces(): Record<string, string> {
     back: renderBack("my PRs"),
   };
   for (const style of SUMMARY_STYLES) {
-    faces[`mine-${style}`] = renderSummary({ kind: "mine", summary: MINE }, style, FRAME);
-    faces[`deploy-${style}`] = renderSummary({ kind: "deploy", summary: DEPLOY }, style, FRAME);
-    faces[`review-${style}`] = renderSummary({ kind: "review", summary: REVIEW }, style, FRAME);
+    faces[`mine-${style}`] = renderSummary({ kind: "mine", summary: MINE }, style, FRAME, cap);
+    faces[`deploy-${style}`] = renderSummary({ kind: "deploy", summary: DEPLOY }, style, FRAME, cap);
+    faces[`review-${style}`] = renderSummary({ kind: "review", summary: REVIEW }, style, FRAME, cap);
   }
   return Object.fromEntries(Object.entries(faces).map(([name, svg]) => [name, keyImage(svg)]));
 }

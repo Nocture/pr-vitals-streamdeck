@@ -1,3 +1,4 @@
+import type { Host } from "../../prs/pull-request";
 import type { DeploySummary, MySummary, ReviewSummary } from "../../prs/summary";
 import { deployProblems, mineProblems, reviewPipelines } from "../../prs/summary";
 import { DRAFT_TEXT, NEUTRAL, QUIET_AREA, REVIEW, WHITE } from "../colors";
@@ -64,7 +65,7 @@ function foldedRows(list: Row[]): Row[] {
   return [...list.slice(0, MAX_ROWS - 1), quietRow("noChecks", otherCount, "other")];
 }
 
-export function ledgerMine(summary: MySummary, frame: number): string {
+export function ledgerMine(summary: MySummary, frame: number, cap: Host | null): string {
   const problems = mineProblems(summary).map(([kind, count]) => row(kind, count, summary.runningShare));
   const quiet: Row[] = [];
   if (problems.length === 0) {
@@ -75,12 +76,12 @@ export function ledgerMine(summary: MySummary, frame: number): string {
   }
   return (
     rect(0, 0, KEY_SIZE, KEY_SIZE, REVIEW) +
-    headerBand("My PRs", "neutral", summary.runningShare, frame, String(summary.open)) +
+    headerBand("My PRs", cap, "neutral", summary.runningShare, frame, String(summary.open)) +
     rows([...problems, ...quiet].slice(0, MAX_ROWS), frame)
   );
 }
 
-export function ledgerDeploy(summary: DeploySummary, frame: number): string {
+export function ledgerDeploy(summary: DeploySummary, frame: number, cap: Host | null): string {
   const share = summary.runningShare;
   let list = foldedRows(
     [row("ready", summary.ready, share), ...deployProblems(summary).map(([kind, count]) => row(kind, count, share))].filter(
@@ -92,16 +93,16 @@ export function ledgerDeploy(summary: DeploySummary, frame: number): string {
   }
   const approved = summary.approved > 0 ? String(summary.approved) : null;
   return (
-    rect(0, 0, KEY_SIZE, KEY_SIZE, NEUTRAL) + headerBand("Deploy", "neutral", share, frame, approved) + rows(list, frame)
+    rect(0, 0, KEY_SIZE, KEY_SIZE, NEUTRAL) + headerBand("Deploy", cap, "neutral", share, frame, approved) + rows(list, frame)
   );
 }
 
-export function ledgerReview(summary: ReviewSummary, frame: number): string {
+export function ledgerReview(summary: ReviewSummary, frame: number, cap: Host | null): string {
   const share = summary.runningShare;
   const pipelines = foldedRows(reviewPipelines(summary).map(([kind, count]) => row(kind, count, share)));
   const list = pipelines.length > 0 ? pipelines : [quietRow("review", 0, KIND_WORDS.review)];
   const waiting = summary.waiting > 0 ? String(summary.waiting) : null;
   return (
-    rect(0, 0, KEY_SIZE, KEY_SIZE, NEUTRAL) + headerBand("Review", "neutral", share, frame, waiting) + rows(list, frame)
+    rect(0, 0, KEY_SIZE, KEY_SIZE, NEUTRAL) + headerBand("Review", cap, "neutral", share, frame, waiting) + rows(list, frame)
   );
 }

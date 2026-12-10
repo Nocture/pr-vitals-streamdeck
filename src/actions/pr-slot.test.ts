@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from "vitest";
 import type { KeyDownEvent, KeyUpEvent, SendToPluginEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
+import { bitbucketPullRequest, hostsFetch, isRepositoryUrl, listBody, type OtherFetch, repositoryBody } from "../bitbucket/test-support";
+import { TOKEN_PAGE_URL as BITBUCKET_TOKEN_PAGE_URL } from "../bitbucket/token-pages";
 import { BUILD_LABEL } from "../build";
 import { SVG_DATA_PREFIX } from "../face/svg";
 import { FRAME_MS } from "../frame-timer";
@@ -7,10 +9,12 @@ import { MORE_PRS_URL } from "../github/pages";
 import { SSO_PAGE_URL, TOKEN_PAGE_URL } from "../github/token-pages";
 import { POLL_INTERVAL_MS } from "../hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
+import { TOKENS_DOC_URL } from "../product";
 import { PULSE_MS } from "../prs/failure-clock";
+import type { PullRequest } from "../prs/pull-request";
 import type { PropertyInspectorRequest } from "../property-inspector";
 import type { KeySettings } from "../settings";
-import { createKey, type FakeKey, githubFetch, json, type KeyPosition, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
+import { createKey, type FakeKey, json, type KeyPosition, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
 import { PrSlotAction } from "./pr-slot";
 import { JIRA_WINDOW_MS } from "./slot-action";
 
@@ -21,6 +25,8 @@ const { getGlobalSettings, onDidReceiveGlobalSettings } = streamDeckMock.default
 const { sendToPropertyInspector } = streamDeckMock.default.ui;
 
 const SETTINGS = { githubToken: "ghp_test", jiraSite: "https://example.atlassian.net" };
+const BOTH_SETTINGS = { ...SETTINGS, bitbucketToken: "ATATT_test" };
+const BITBUCKET_DASHBOARD_URL = "https://bitbucket.org/dashboard/pullrequests";
 const MINUTE_MS = 60_000;
 const NEWEST_URL = "https://github.com/acme/billing/pull/10342";
 const NEWEST_JIRA_URL = "https://example.atlassian.net/browse/ABC-20415";
@@ -47,8 +53,20 @@ const oldest = prNode({
   createdAt: "2026-11-02T10:00:00Z",
 });
 
+// Created between newest and second.
+const bitbucketPr = bitbucketPullRequest({
+  number: 77,
+  title: "XYZ-77 Checkout: saved cards",
+  url: "https://bitbucket.org/acme/webshop/pull-requests/77",
+  createdAt: "2026-11-10T10:00:00Z",
+  sourceBranch: "XYZ-77-saved-cards",
+  repository: "webshop",
+});
+
 let pullRequests: object[];
 let fetchSpy: Mock<SearchFetch>;
+let bitbucketPrs: PullRequest[];
+let bitbucketSpy: Mock<OtherFetch>;
 let slot: PrSlotAction;
 
 // Resolves when the plugin has read the global settings.
@@ -105,7 +123,9 @@ beforeEach(() => {
   stage.globalSettings = SETTINGS;
   pullRequests = [newest];
   fetchSpy = vi.fn<SearchFetch>(async () => json(200, searchBody(pullRequests)));
-  vi.stubGlobal("fetch", githubFetch(fetchSpy));
+  bitbucketPrs = [bitbucketPr];
+  bitbucketSpy = vi.fn<OtherFetch>(async (url) => (isRepositoryUrl(url) ? json(200, repositoryBody("main")) : json(200, listBody(bitbucketPrs))));
+  vi.stubGlobal("fetch", hostsFetch(fetchSpy, bitbucketSpy));
 });
 
 afterEach(() => {
@@ -315,7 +335,7 @@ test("a key held for 1 s and released is one press", async () => {
   expect(openUrl).toHaveBeenCalledExactlyOnceWith(NEWEST_URL);
 });
 
-test("without a token the first key asks for one and opens the token page", async () => {
+test("without a token the first key asks for one and opens the token steps of both hosts", async () => {
   stage.globalSettings = {};
   await startPlugin();
   const first = appear(at(0, 0), "first");
@@ -324,7 +344,46 @@ test("without a token the first key asks for one and opens the token page", asyn
   expect(shown(first)).toEqual(["Add a", "token", "press to fix"]);
   expect(shown(next)).toEqual(["No PR"]);
   await press(first);
-  expect(openUrl).toHaveBeenCalledExactlyOnceWith(TOKEN_PAGE_URL);
+  expect(openUrl).toHaveBeenCalledExactlyOnceWith(TOKENS_DOC_URL);
+});
+
+describe("both hosts", () => {
+  beforeEach(() => {
+    stage.globalSettings = BOTH_SETTINGS;
+  });
+
+  test("the keys show the pull requests of both hosts, newest first", async () => {
+    pullRequests = [second, newest];
+    await startPlugin();
+    const keys = [appear(at(0, 0), "first"), appear(at(0, 1), "next"), appear(at(0, 2), "last")];
+    await settle();
+    expect(keys.map((key) => shown(key)[0])).toEqual(["ABC-20415", "XYZ-77", "XYZ-417"]);
+  });
+
+  test("with an expired Bitbucket token the last key names Bitbucket and its problem, and a press opens the Atlassian token page", async () => {
+    bitbucketSpy.mockImplementation(async () => json(401, { type: "error", error: { message: "Token is invalid" } }));
+    await startPlugin();
+    const first = appear(at(0, 0), "first");
+    const next = appear(at(0, 1), "next");
+    const last = appear(at(0, 2), "last");
+    await settle();
+    expect(shown(first)[0]).toBe("ABC-20415");
+    expect(shown(next)).toEqual(["No PR"]);
+    expect(shown(last)).toEqual(["Bitbucket", "token expired", "press to fix"]);
+    await press(last);
+    expect(openUrl).toHaveBeenCalledExactlyOnceWith(BITBUCKET_TOKEN_PAGE_URL);
+  });
+
+  test("the count key of both hosts names no host, and a press opens the pull requests on GitHub and on Bitbucket", async () => {
+    pullRequests = [oldest, second, newest];
+    await startPlugin();
+    appear(at(0, 0), "first");
+    const last = appear(at(0, 1), "last");
+    await settle();
+    expect(shown(last)).toEqual(["+3", "more PRs"]);
+    await press(last);
+    expect(openUrl.mock.calls).toEqual([[MORE_PRS_URL], [BITBUCKET_DASHBOARD_URL]]);
+  });
 });
 
 test("offline before any answer, the first key says there is no data and opens nothing", async () => {

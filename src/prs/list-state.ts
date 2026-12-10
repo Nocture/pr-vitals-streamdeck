@@ -58,6 +58,14 @@ export function hasNoData(notice: HostNotice): boolean {
   }
 }
 
+/**
+ * Whether a ready list shows only old data: each of its hosts with data has an old-data notice. A host has at most one
+ * notice, and a host without data always has one. So this holds when each host has a notice.
+ */
+export function hasOnlyOldData(notices: HostNotice[], hosts: Host[]): boolean {
+  return hosts.every((host) => notices.some((notice) => notice.host === host));
+}
+
 function hostOrder(first: { host: Host }, second: { host: Host }): number {
   return HOSTS.indexOf(first.host) - HOSTS.indexOf(second.host);
 }

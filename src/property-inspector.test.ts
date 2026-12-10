@@ -25,6 +25,7 @@ const host = {
   accountView: () => ACCOUNT_VIEW,
   setRepoColor: vi.fn(async () => {}),
   setSourceShown: vi.fn(async () => {}),
+  capFor: () => "bitbucket" as const,
 } satisfies PropertyInspectorHost;
 
 beforeEach(() => {
@@ -54,6 +55,13 @@ test("answers an image for each guide face that the page names, and the default 
   expect(Object.keys(reply.faces).sort()).toEqual(names.sort());
   expect(Object.values(reply.faces).every((face) => face.startsWith(SVG_DATA_PREFIX))).toBe(true);
   expect(reply.defaultStyles).toEqual({ mine: "scoreboard", deploy: "signal", review: "signal" });
+});
+
+test("the guide faces of the summary keys have the cap of the account", async () => {
+  await answerPropertyInspector({ event: "getGuideFaces" }, host);
+  const [reply] = sendToPropertyInspector.mock.lastCall as [{ faces: Record<string, string> }];
+  const mineFace = decodeURIComponent(reply.faces["mine-scoreboard"].slice(SVG_DATA_PREFIX.length));
+  expect(mineFace).toMatch(/<rect x="116"[^>]*fill="#0052cc"/);
 });
 
 test("passes a colour choice to the host", async () => {

@@ -1,24 +1,25 @@
 import streamDeck, { action, SingletonAction } from "@elgato/streamdeck";
 import type { KeyAction, KeyUpEvent, SendToPluginEvent, WillAppearEvent } from "@elgato/streamdeck";
 import { KeyPainter } from "../face/key-painter";
-import { renderSummaryLoading, renderSummaryStale, renderSummaryToken, type StaleNotice, SUMMARY_NAMES } from "../face/summary/connection";
+import { renderSummaryLoading, renderSummaryNotice, renderSummaryToken, type StaleNotice, SUMMARY_NAMES } from "../face/summary/connection";
 import { isSummaryAnimated, renderSummary, type SummaryData, type SummaryStyle, summaryStyleOf } from "../face/summary/index";
 import { keyImage } from "../face/svg";
-import type { ReviewIssue, TokenFace } from "../hosts/host-source";
-import type { PullRequest } from "../prs/pull-request";
+import type { TokenFace } from "../hosts/host-source";
+import type { Host, PullRequest } from "../prs/pull-request";
 import { warnOnFailure } from "../log";
 import type { PrStatus, StatusView } from "../pr-status";
 import { bundledProfileOf, type ListKind, SUMMARY_ACTION_UUIDS } from "../profiles";
 import { answerPropertyInspector, type PropertyInspectorRequest } from "../property-inspector";
-import { formatClock, noticeOf } from "../prs/notices";
+import { type AccountChoice, hasOnlyOldData, type HostNotice } from "../prs/list-state";
+import { formatClock, noticeText } from "../prs/notices";
 import { summarizeDeploy, summarizeMine, summarizeReview } from "../prs/summary";
 import type { GlobalSettings, KeySettings } from "../settings";
 
-// A face with a notice is stale: the key shows it dimmed, with the notice below.
+// A notice shows in a strip below the face. A dimmed face shows only old data, so it stays still.
 type SummaryFace =
-  | { kind: "token"; face: TokenFace }
-  | { kind: "loading"; notice: StaleNotice | null }
-  | { kind: "summary"; data: SummaryData; notice: StaleNotice | null };
+  | { kind: "token"; host: Host | null; face: TokenFace }
+  | { kind: "loading"; notice: HostNotice | null }
+  | { kind: "summary"; data: SummaryData; notice: HostNotice | null; isDimmed: boolean };
 
 const STYLE_SETTINGS: Record<ListKind, keyof GlobalSettings> = { mine: "mineStyle", deploy: "deployStyle", review: "reviewStyle" };
 
@@ -28,6 +29,7 @@ const STYLE_SETTINGS: Record<ListKind, keyof GlobalSettings> = { mine: "mineStyl
  */
 abstract class SummaryAction extends SingletonAction<KeySettings> implements StatusView {
   protected abstract readonly kind: ListKind;
+  private readonly choice: AccountChoice = "all";
   private readonly painter = new KeyPainter();
 
   constructor(private readonly status: PrStatus) {
@@ -47,7 +49,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   override async onKeyUp(ev: KeyUpEvent<KeySettings>): Promise<void> {
     const face = this.face();
     if (face.kind === "token") {
-      await warnOnFailure(streamDeck.system.openUrl(this.status.tokenPageOf("github", face.face)), "Opening the link");
+      await warnOnFailure(streamDeck.system.openUrl(this.status.tokenPageOf(face.host, face.face)), "Opening the link");
       return;
     }
     const { device } = ev.action;
@@ -76,7 +78,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
       case "loading":
         return face.notice === null;
       case "summary":
-        return face.notice === null && isSummaryAnimated(face.data);
+        return !face.isDimmed && isSummaryAnimated(face.data);
     }
   }
 
@@ -92,31 +94,39 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   }
 
   private render(face: SummaryFace): string {
+    const cap = this.status.capFor(this.choice);
     switch (face.kind) {
       case "token":
-        return renderSummaryToken(this.name, face.face);
+        return renderSummaryToken(this.name, face.face, this.status.hostNameOf(face.host), cap);
       case "loading":
-        return this.drawn((frame) => renderSummaryLoading(this.name, frame), face.notice);
+        return this.drawn((frame) => renderSummaryLoading(this.name, frame, cap), face.notice, true, cap);
       case "summary": {
         const style = this.style();
-        return this.drawn((frame) => renderSummary(face.data, style, frame), face.notice);
+        return this.drawn((frame) => renderSummary(face.data, style, frame, cap), face.notice, face.isDimmed, cap);
       }
     }
   }
 
-  // A stale face is drawn at frame 0, so that it stays still.
-  private drawn(draw: (frame: number) => string, notice: StaleNotice | null): string {
-    return notice === null ? draw(this.status.frame) : renderSummaryStale(draw(0), this.name, notice);
+  // A dimmed face is drawn at frame 0, so that it stays still.
+  private drawn(draw: (frame: number) => string, notice: HostNotice | null, isDimmed: boolean, cap: Host | null): string {
+    if (notice === null) return draw(this.status.frame);
+    const face = draw(isDimmed ? 0 : this.status.frame);
+    return renderSummaryNotice(face, this.name, stripNoticeOf(notice), this.status.hostNameOf(notice.host), isDimmed, cap);
   }
 
-  // The token faces come from the PR snapshot. The Review key takes its pull requests from the review snapshot.
+  // A key shows the first notice. A loading face with a notice is always dimmed.
   private face(): SummaryFace {
-    const { snapshot } = this.status;
-    if (snapshot.kind === "noToken") return { kind: "token", face: "missing" };
-    if (snapshot.kind === "tokenProblem") return { kind: "token", face: snapshot.problem };
-    const source = this.kind === "review" ? this.status.reviewSnapshot : snapshot;
-    if (source.kind === "waiting") return { kind: "loading", notice: staleNoticeOf(source.issue, null) };
-    return { kind: "summary", data: this.summaryOf(source.prs), notice: staleNoticeOf(source.issue, source.updatedMs) };
+    const state = this.status.listState(this.kind, this.choice);
+    switch (state.kind) {
+      case "token":
+        return { kind: "token", host: state.host, face: state.face };
+      case "waiting":
+        return { kind: "loading", notice: state.notice };
+      case "ready": {
+        const isDimmed = hasOnlyOldData(state.notices, this.status.hostsOf(this.choice));
+        return { kind: "summary", data: this.summaryOf(state.prs), notice: state.notices[0] ?? null, isDimmed };
+      }
+    }
   }
 
   private summaryOf(prs: PullRequest[]): SummaryData {
@@ -124,7 +134,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
       case "mine":
         return { kind: "mine", summary: summarizeMine(prs) };
       case "deploy":
-        return { kind: "deploy", summary: summarizeDeploy(this.status.deployPrs()) };
+        return { kind: "deploy", summary: summarizeDeploy(prs) };
       case "review":
         return { kind: "review", summary: summarizeReview(prs) };
     }
@@ -143,10 +153,10 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   }
 }
 
-function staleNoticeOf(issue: ReviewIssue | null, updatedMs: number | null): StaleNotice | null {
-  if (issue?.kind === "rateLimited") return { kind: "paused", untilText: `until ${formatClock(issue.untilMs)}` };
-  const text = noticeOf(issue, updatedMs, Date.now());
-  return text === null ? null : { kind: "offline", text };
+// The strip shows a pause with its sign and the end of the pause, as the strip of one host always did.
+function stripNoticeOf(notice: HostNotice): StaleNotice {
+  if (notice.kind === "paused") return { kind: "paused", untilText: `until ${formatClock(notice.untilMs)}` };
+  return { kind: "text", text: noticeText(notice, Date.now()) };
 }
 
 @action({ UUID: SUMMARY_ACTION_UUIDS.mine })

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
 import {
-  bitbucketFetch,
   bitbucketPullRequest,
+  hostsFetch,
+  type HostsOptions,
   isRepositoryListUrl,
   isRepositoryUrl,
   isReviewListUrl,
@@ -104,14 +105,8 @@ function withJira(other: SearchFetch, bulkTickets: string[][] = []): SearchFetch
   };
 }
 
-type HostsOptions = { workspaces?: string[]; jiraSites?: Record<string, string> };
-
-// One fake fetch for both hosts: an address of the Bitbucket API goes to the fake Bitbucket, every other one to the
-// fake GitHub, which also answers the tenant_info of the Jira sites.
-function stubHosts(github: SearchFetch, bitbucket: OtherFetch, { workspaces, jiraSites }: HostsOptions = {}): Mock<OtherFetch> {
-  const fakeGitHub = githubFetch(github, { jiraSites });
-  const fakeBitbucket = bitbucketFetch(bitbucket, { workspaces });
-  const fetchSpy = vi.fn<OtherFetch>((url, init) => (new URL(url).host === BITBUCKET_API_HOST ? fakeBitbucket(url, init) : fakeGitHub(url, init)));
+function stubHosts(github: SearchFetch, bitbucket: OtherFetch, options: HostsOptions = {}): Mock<OtherFetch> {
+  const fetchSpy = vi.fn<OtherFetch>(hostsFetch(github, bitbucket, options));
   vi.stubGlobal("fetch", fetchSpy);
   return fetchSpy;
 }
@@ -324,6 +319,15 @@ test.each([
   stubHosts(githubAnswers([]), bitbucketAnswers([]));
   const status = await startWith(settings);
   expect({ hosts: status.setUpHosts(), cap: status.capFor("all"), isNamed: status.isHostNamed() }).toEqual({ hosts, cap, isNamed });
+});
+
+test.each([
+  ["both tokens", BOTH_TOKENS, ["GitHub", "Bitbucket", null]],
+  ["only a GitHub token", { githubToken: TOKEN }, [null, "Bitbucket", null]],
+])("with %s, a face names a host while both are set up, or when the host is not set up", async (_, settings, names) => {
+  stubHosts(githubAnswers([]), bitbucketAnswers([]));
+  const status = await startWith(settings);
+  expect([status.hostNameOf("github"), status.hostNameOf("bitbucket"), status.hostNameOf(null)]).toEqual(names);
 });
 
 test("a key for one host has the cap of that host, also before its token is added", async () => {

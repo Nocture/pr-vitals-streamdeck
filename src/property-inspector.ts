@@ -5,6 +5,8 @@ import { guideFaces } from "./face/guide-faces";
 import { DEFAULT_SUMMARY_STYLES } from "./face/summary/index";
 import { TOKEN_PAGE_URL } from "./github/token-pages";
 import type { PrSourceOption } from "./hosts/host-source";
+import type { AccountChoice } from "./prs/list-state";
+import type { Host } from "./prs/pull-request";
 
 export type PropertyInspectorRequest =
   | { event: "openTokenPage" }
@@ -31,6 +33,7 @@ export interface PropertyInspectorHost {
   accountView(): AccountView;
   setRepoColor(repo: string, color: string): Promise<void>;
   setSourceShown(id: string, isShown: boolean): Promise<void>;
+  capFor(choice: AccountChoice): Host | null;
 }
 
 export async function answerPropertyInspector(request: PropertyInspectorRequest, host: PropertyInspectorHost): Promise<void> {
@@ -46,7 +49,7 @@ export async function answerPropertyInspector(request: PropertyInspectorRequest,
       await sendAccount(host.accountView());
       break;
     case "getGuideFaces":
-      await streamDeck.ui.sendToPropertyInspector({ event: "guideFaces", faces: guideFaces(), defaultStyles: DEFAULT_SUMMARY_STYLES });
+      await streamDeck.ui.sendToPropertyInspector({ event: "guideFaces", faces: guideFaces(host.capFor("all")), defaultStyles: DEFAULT_SUMMARY_STYLES });
       break;
     case "setRepoColor":
       await host.setRepoColor(request.repo, request.color);

@@ -1,5 +1,5 @@
 import type { PullRequest } from "../prs/pull-request";
-import { json, pullRequest, tenantInfoAnswer, VIEWER_EMAIL } from "../test-support";
+import { githubFetch, json, pullRequest, type SearchFetch, tenantInfoAnswer, VIEWER_EMAIL } from "../test-support";
 
 const BITBUCKET_PULL_REQUEST_URL = "https://bitbucket.org/acme/billing/pull-requests/10342";
 
@@ -153,4 +153,14 @@ export function bitbucketFetch(other: OtherFetch, { workspaces = ["acme"], jiraS
     }
     return response;
   };
+}
+
+export type HostsOptions = { workspaces?: string[]; jiraSites?: Record<string, string> };
+
+// One fake fetch for both hosts: an address of the Bitbucket API goes to the fake Bitbucket, every other one to the
+// fake GitHub, which also answers the tenant_info of the Jira sites.
+export function hostsFetch(github: SearchFetch, bitbucket: OtherFetch, { workspaces, jiraSites }: HostsOptions = {}): OtherFetch {
+  const fakeGitHub = githubFetch(github, { jiraSites });
+  const fakeBitbucket = bitbucketFetch(bitbucket, { workspaces });
+  return (url, init) => (new URL(url).host === BITBUCKET_HOST ? fakeBitbucket(url, init) : fakeGitHub(url, init));
 }
