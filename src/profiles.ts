@@ -1,5 +1,5 @@
 import type { DeviceType } from "@elgato/streamdeck";
-import type { KeySettings } from "./settings";
+import type { KeyAccount } from "./settings";
 
 export const LIST_KINDS = ["mine", "deploy", "review"] as const;
 export type ListKind = (typeof LIST_KINDS)[number];
@@ -10,7 +10,7 @@ export type ProfileLayout = {
   rows: number;
   hasEncoders: boolean;
   slotActionUuid: string;
-  slotSettings: KeySettings;
+  slotSettings: { account: KeyAccount };
 };
 
 // manifestName is the Name of the profile in the Profiles of the manifest. switchToProfile only finds those.
