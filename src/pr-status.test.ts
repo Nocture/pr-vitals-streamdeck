@@ -60,7 +60,11 @@ const BITBUCKET_PR = bitbucketPullRequest({
   sourceBranch: "XYZ-77-saved-cards",
   repository: "webshop",
 });
+// The title names XYZ-77. The branch names no ticket, so the project XYZ must come from elsewhere.
+const BITBUCKET_TITLE_TICKET_PR = { ...BITBUCKET_PR, sourceBranch: "saved-cards" };
+const XYZ_BRANCH_NODE = prNode({ headRefName: "XYZ-5-saved-cards" });
 const UNAUTHORIZED = () => json(401, { type: "error", error: { message: "Token is invalid" } });
+const GITHUB_UNAUTHORIZED = () => json(401, { message: "Bad credentials" });
 
 let searchFetch: Mock<SearchFetch>;
 
@@ -376,6 +380,41 @@ test("the same owner, repo and number on both hosts are two pull requests, and a
     ["github", "acme", "billing", 10342, false],
     ["bitbucket", "acme", "billing", 10342, true],
   ]);
+});
+
+test("a failed GitHub pull request does not pulse again after a GitHub token problem while Bitbucket kept polling", async () => {
+  const github = vi.fn(githubAnswers([FAILED_NODE]));
+  stubHosts(github, bitbucketAnswers([BITBUCKET_PR]));
+  const status = await startWith(BOTH_TOKENS);
+  const [failed] = prsOf(status.listState("mine", "github"));
+  expect(status.isPulsing(failed)).toBe(true);
+  github.mockImplementation(GITHUB_UNAUTHORIZED);
+  await vi.advanceTimersByTimeAsync(PULSE_MS);
+  expect(status.listState("mine", "github")).toEqual({ kind: "token", host: "github", face: "expired" });
+  github.mockImplementation(githubAnswers([FAILED_NODE]));
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+  const prs = prsOf(status.listState("mine", "github"));
+  expect(prs.map((pr) => [pr.number, status.isPulsing(pr)])).toEqual([[10342, false]]);
+});
+
+test("a project of the GitHub branches still names the ticket of a Bitbucket pull request while GitHub has a token problem", async () => {
+  const github = vi.fn(githubAnswers([XYZ_BRANCH_NODE]));
+  stubHosts(github, bitbucketAnswers([BITBUCKET_TITLE_TICKET_PR]));
+  const status = await startWith(BOTH_TOKENS);
+  github.mockImplementation(GITHUB_UNAUTHORIZED);
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+  expect(status.listState("mine", "github")).toEqual({ kind: "token", host: "github", face: "expired" });
+  const [pr] = prsOf(status.listState("mine", "bitbucket"));
+  expect(status.viewOf(pr).label).toBe("XYZ-77");
+});
+
+test("the branches of a removed GitHub token no longer name the ticket of a Bitbucket pull request", async () => {
+  stubHosts(githubAnswers([XYZ_BRANCH_NODE]), bitbucketAnswers([BITBUCKET_TITLE_TICKET_PR]));
+  const status = await startWith(BOTH_TOKENS);
+  const [pr] = prsOf(status.listState("mine", "bitbucket"));
+  expect(status.viewOf(pr).label).toBe("XYZ-77");
+  receiveSettings({ ...BOTH_TOKENS, githubToken: "" });
+  expect(status.viewOf(pr).label).toBe("#77");
 });
 
 test("a Bitbucket pause leaves GitHub updating every 60 s, and all accounts show the pause of Bitbucket", async () => {

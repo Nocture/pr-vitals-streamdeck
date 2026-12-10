@@ -38,7 +38,10 @@ const SEND_ACCOUNT_LABEL = "Sending the account to the settings page";
 export class PrStatus implements PropertyInspectorHost {
   private readonly views: StatusView[] = [];
   private readonly reviewViews: StatusView[] = [];
-  private readonly failureClock = new FailureClock();
+  // A clock moves only while its host is ready, so a host with a token problem keeps its failures.
+  private readonly failureClocks: Record<Host, FailureClock> = { github: new FailureClock(), bitbucket: new FailureClock() };
+  // The last ready My PRs of each host. A host keeps them while it has a token problem. See keepMyPrs.
+  private readonly lastMyPrs = new Map<Host, PullRequest[]>();
   private readonly frames = new FrameTimer(() => void warnOnFailure(this.redrawAll(), REDRAW_LABEL));
   private readonly jiraStatuses = new JiraStatuses();
   private readonly sources: Record<Host, HostSource> = {
@@ -136,7 +139,7 @@ export class PrStatus implements PropertyInspectorHost {
   }
 
   isPulsing(pr: PullRequest): boolean {
-    return this.failureClock.isPulsing(pr, Date.now());
+    return this.failureClocks[pr.host].isPulsing(pr, Date.now());
   }
 
   activateAccount(): void {
@@ -213,10 +216,11 @@ export class PrStatus implements PropertyInspectorHost {
     await this.store.start();
   }
 
-  // Keys that appear within APPEAR_SETTLE_MS share one redraw. A host without a token calls nobody while it is visible.
+  // Keys that appear within APPEAR_SETTLE_MS share one redraw.
   keysChanged(): void {
     const isVisible = this.views.some((view) => view.hasVisibleKeys());
     const isReviewVisible = this.reviewViews.some((view) => view.hasVisibleKeys());
+    // A host without a token calls nobody, so each host can follow the views.
     for (const source of this.hosts) {
       source.setVisible(isVisible);
       source.setReviewVisible(isReviewVisible);
@@ -243,16 +247,23 @@ export class PrStatus implements PropertyInspectorHost {
     return this.hosts.filter(({ snapshot }) => snapshot.kind === "ready");
   }
 
-  // The pull requests of the user on each host whose snapshot is ready.
-  private myPrs(): PullRequest[] {
-    return this.hosts.flatMap(({ snapshot }) => (snapshot.kind === "ready" ? snapshot.prs : []));
+  // A snapshot waits only for the first answer to a new token. Without a token or with a new one, a host has no list.
+  private keepMyPrs(): void {
+    for (const { host, snapshot } of this.hosts) {
+      if (snapshot.kind === "ready") this.lastMyPrs.set(host, snapshot.prs);
+      else if (snapshot.kind !== "tokenProblem") this.lastMyPrs.delete(host);
+    }
   }
 
-  // With the review requests of the same hosts: every pull request that a key can show.
+  private myPrs(): PullRequest[] {
+    return HOSTS.flatMap((host) => this.lastMyPrs.get(host) ?? []);
+  }
+
+  // With the review requests: every pull request that a key can show. A host resets its review list with its token.
   private shownPrs(): PullRequest[] {
-    return this.hosts.flatMap(({ snapshot, reviewSnapshot }) => {
-      if (snapshot.kind !== "ready") return [];
-      return reviewSnapshot.kind === "ready" ? [...snapshot.prs, ...reviewSnapshot.prs] : snapshot.prs;
+    return this.hosts.flatMap(({ host, reviewSnapshot }) => {
+      const reviewPrs = reviewSnapshot.kind === "ready" ? reviewSnapshot.prs : [];
+      return [...(this.lastMyPrs.get(host) ?? []), ...reviewPrs];
     });
   }
 
@@ -282,10 +293,13 @@ export class PrStatus implements PropertyInspectorHost {
   }
 
   private snapshotChanged(): void {
+    this.keepMyPrs();
     const readyHosts = this.readyHosts();
     if (readyHosts.length > 0) {
       const nowMs = Date.now();
-      this.failureClock.update(this.myPrs(), nowMs);
+      for (const { host, snapshot } of this.hosts) {
+        if (snapshot.kind === "ready") this.failureClocks[host].update(snapshot.prs, nowMs);
+      }
       this.store.colorNewRepos(this.shownPrs().map((pr) => pr.repository));
       this.account.retryIfUnreachable(nowMs);
       this.account.refreshProjects(nowMs);
