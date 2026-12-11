@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   renderBack,
@@ -13,6 +13,8 @@ import {
 } from "../src/face/other-faces";
 import { type PrKeyView, renderPrKey } from "../src/face/pr-face";
 import { DEFAULT_SUMMARY_STYLES, renderSummary, type SummaryData, type SummaryStyle } from "../src/face/summary/index";
+import { SUMMARY_ACTION_UUIDS } from "../src/profiles";
+import { BITBUCKET_BLUE, NEUTRAL_BAND, WHITE } from "../src/face/colors";
 import { KEY_SIZE } from "../src/face/svg";
 import { FRAME_MS } from "../src/frame-timer";
 import { HOST_NAMES, type Host, type PullRequest } from "../src/prs/pull-request";
@@ -927,9 +929,14 @@ function runsOf(markups: string[]): Run[] {
   return runs;
 }
 
+// The place of a frame in a loop of frameCount frames, as a CSS keyframe selector.
+function percentOf(frame: number, frameCount: number): string {
+  return `${Number(((frame / frameCount) * 100).toFixed(4))}%`;
+}
+
 // The CSS that shows a run during its frames and hides it during the others. The loop has frameCount frames.
 function runRule(name: string, { start, end }: Run, frameCount: number): string {
-  const at = (frame: number, state: string): string => `${Number(((frame / frameCount) * 100).toFixed(4))}%{visibility:${state}}`;
+  const at = (frame: number, state: string): string => `${percentOf(frame, frameCount)}{visibility:${state}}`;
   const steps = [at(0, start === 0 ? "visible" : "hidden")];
   if (start > 0) steps.push(at(start, "visible"));
   if (end < frameCount) steps.push(at(end, "hidden"));
@@ -957,20 +964,37 @@ function loopMarkup(frames: string[], rules: AnimationRules): string {
     .join("");
 }
 
-function animationStyle(rules: AnimationRules): string {
+// gliders: the class names of the parts that glide. Without the animation they are hidden.
+function animationStyle(rules: AnimationRules, gliders: string[] = []): string {
   if (rules.size === 0) return "";
+  const hidden = gliders.map((name) => `.${name}{animation:none;visibility:hidden}`).join("");
   return (
     `<style>.run{animation-timing-function:step-end;animation-iteration-count:infinite}` +
-    `${[...rules.values()].join("")}@media (prefers-reduced-motion:reduce){.run{animation:none}}</style>`
+    `${[...rules.values()].join("")}@media (prefers-reduced-motion:reduce){.run{animation:none}${hidden}}</style>`
   );
 }
 
 // Each frame maps a part name to its markup. All the parts share one loop.
-function flipbook(width: number, height: number, frames: AnimationFrame[]): string {
+function flipbookParts(frames: AnimationFrame[], rules: AnimationRules): string {
   const names = [...new Set(frames.flatMap((frame) => [...frame.keys()]))];
+  return names.map((name) => loopMarkup(frames.map((frame) => frame.get(name) ?? ""), rules)).join("");
+}
+
+function flipbook(width: number, height: number, frames: AnimationFrame[]): string {
   const rules: AnimationRules = new Map();
-  const content = names.map((name) => loopMarkup(frames.map((frame) => frame.get(name) ?? ""), rules)).join("");
+  const content = flipbookParts(frames, rules);
   return document(width, height, animationStyle(rules) + content);
+}
+
+// A point of a glide: at this frame, the part is at this point.
+type Waypoint = [frame: number, point: Point];
+
+// The CSS that moves a part from waypoint to waypoint, with an ease, in a loop of frameCount frames.
+function glideRule(name: string, waypoints: Waypoint[], frameCount: number): string {
+  const steps = waypoints.map(
+    ([frame, [x, y]]) => `${percentOf(frame, frameCount)}{transform:translate(${tenth(x)}px,${tenth(y)}px);animation-timing-function:ease-in-out}`,
+  );
+  return `@keyframes ${name}{${steps.join("")}}.${name}{animation:${name} ${(frameCount * FRAME_MS) / 1000}s infinite}`;
 }
 
 // One deck, press by press: My PRs, a pull request, its Jira ticket, Back, Deploy.
@@ -990,6 +1014,381 @@ function tourImage(): string {
   return flipbook(DECK_MARGIN * 2 + TOUR_DECK_WIDTH, TOUR_DECK_TOP + TOUR_DECK_HEIGHT + DECK_MARGIN, frames);
 }
 
+// The account setup: a sketch of the Stream Deck window, with the deck, the actions of the plugin and the This key
+// tab. The keys are the example of the README: My PRs once for each account, Deploy and Review for both.
+const PLUGIN_FOLDER = new URL("../com.nocture.prvitals.sdPlugin/", import.meta.url);
+type ManifestAction = { Name: string; UUID: string; Icon: string };
+type Manifest = { Category: string; CategoryIcon: string; Actions: ManifestAction[] };
+const MANIFEST: Manifest = JSON.parse(readFileSync(new URL("manifest.json", PLUGIN_FOLDER), "utf8"));
+const ICON_PIXELS = 20;
+
+const SETUP_WIDTH = 832;
+const SETUP_DECK = MK2;
+const SETUP_KEY_PIXELS = 84;
+const SETUP_KEY_GAP = 10;
+const PANE_PADDING = 16;
+const PANE_RADIUS = 10;
+const PANES_TOP = 60;
+const PANE_GAP = 20;
+const SETTINGS_GAP = 14;
+const PANE_COLOR = "#1c1c1f";
+const DECK_PANE_COLOR = "#141416";
+const PANE_LINE_COLOR = "#2c2c31";
+const HOVER_COLOR = "#3a3a3f";
+const SELECTION_COLOR = "#5aa2ff";
+const SELECTION_SPACE = 4;
+const SELECTION_LINE_WIDTH = 2.5;
+
+// The This key tab, in the colours of sdpi-components (see ui/settings.css).
+const SETTINGS_COLOR = "#2d2d2d";
+const SETTINGS_LINE_COLOR = "#3d3d3d";
+const ACTIVE_TAB_COLOR = "#5a5a5a";
+const SETTINGS_LABEL: TextStyle = { size: 10, fill: "#969696", weight: 400 };
+const TAB: TextStyle = { size: 11, fill: "#c4c4c4", weight: 400 };
+const ACTIVE_TAB: TextStyle = { ...TAB, fill: WHITE };
+const RADIO: TextStyle = { size: 13, fill: "#c4c4c4", weight: 400 };
+const CHECKED_RADIO: TextStyle = { size: 13, fill: WHITE, weight: 600 };
+const TAB_NAMES = ["This key", "All keys", "Account"];
+const TABS_TOP = 14;
+const TABS_HEIGHT = 26;
+const TAB_INSET = 2;
+const TAB_BASELINE = 17;
+const SECTION_BASELINE = 56;
+const RADIO_FIRST = 76;
+const SETTINGS_HEIGHT = 160;
+const RADIO_PITCH = 26;
+const RADIO_LEFT = 22;
+const RADIO_RADIUS = 7;
+const RADIO_DOT_RADIUS = 3.2;
+const RADIO_TEXT_GAP = 16;
+const SETTINGS_ICON_PIXELS = 16;
+
+const ACTION_ICON_PIXELS = 18;
+const ACTIONS_HEADING_BASELINE = 28;
+const ACTIONS_RULE = 40;
+const FIRST_ACTION = 50;
+const ACTION_PITCH = 34;
+const ACTION_ROW_HEIGHT = 28;
+const ACTION_TEXT_LEFT = 48;
+const ACTION_POINTER_LEFT = 40;
+const ACTION_HINT_ROOM = 40;
+const ACTION: TextStyle = { size: 13, fill: "#d0d0d4", weight: 400 };
+const HOVERED_ACTION: TextStyle = { size: 13, fill: WHITE, weight: 600 };
+const ACTIONS_HEADING: TextStyle = { size: 13, fill: HEADING_COLOR, weight: 700 };
+const QUIET: TextStyle = { size: 12, fill: QUIET_COLOR, weight: 500 };
+
+// The account of each key, on the settings pane of the finished setup.
+const TABLE_FIRST_ROW = 48;
+const TABLE_PITCH = 26;
+const TABLE_NAME_LEFT = 24;
+const TABLE_PILL_LEFT = 150;
+const PILL_WIDTH = 100;
+const PILL_HEIGHT = 20;
+const PILL: TextStyle = { size: 11.5, fill: WHITE, weight: 600 };
+
+const POINTER_CLASS = "pointer";
+const POINTER =
+  '<path d="M0 0 L0 19 L4.6 14.6 L8 22 L11 20.7 L7.7 13.6 L14 13.6 Z" fill="#ffffff" stroke="#111111" stroke-width="1.4" stroke-linejoin="round"/>';
+// The tip of the pointer rests a little below and right of the point that it clicks.
+const POINTER_REST = 3;
+const CLICK_RADIUS = 13;
+const CLICK_LINE_WIDTH = 2.5;
+const GHOST_PIXELS = 52;
+const GHOST_ICON_PIXELS = 24;
+const GHOST_RADIUS = 8;
+
+const SETUP_DECK_WIDTH = spanOf(SETUP_DECK.columns, SETUP_KEY_PIXELS, SETUP_KEY_GAP) + PANE_PADDING * 2;
+const SETUP_DECK_HEIGHT = spanOf(SETUP_DECK.rows, SETUP_KEY_PIXELS, SETUP_KEY_GAP) + PANE_PADDING * 2;
+const SETTINGS_TOP = PANES_TOP + SETUP_DECK_HEIGHT + SETTINGS_GAP;
+const ACTIONS_LEFT = DECK_MARGIN + SETUP_DECK_WIDTH + PANE_GAP;
+const ACTIONS_WIDTH = SETUP_WIDTH - DECK_MARGIN - ACTIONS_LEFT;
+const SETUP_HEIGHT = SETTINGS_TOP + SETTINGS_HEIGHT + DECK_MARGIN;
+// Outside the image: where the pointer waits, and where it is for a viewer without animation.
+const POINTER_PARK: Point = [SETUP_WIDTH + 40, SETUP_HEIGHT - 60];
+const POINTER_HIDDEN: Point = [-GHOST_PIXELS, -GHOST_PIXELS];
+
+type AccountChoice = "all" | Host;
+const ACCOUNT_CHOICES: AccountChoice[] = ["all", "github", "bitbucket"];
+const ACCOUNT_NAMES: Record<AccountChoice, string> = { all: "All accounts", ...HOST_NAMES };
+// The pill of each account looks like the cap of a key: the GitHub mark is white, Bitbucket is blue.
+const PILL_COLORS: Record<AccountChoice, { fill: string; text: string }> = {
+  all: { fill: NEUTRAL_BAND, text: CAPTION_COLOR },
+  github: { fill: HEADING_COLOR, text: DECK_COLOR },
+  bitbucket: { fill: BITBUCKET_BLUE, text: WHITE },
+};
+
+const BITBUCKET: Partial<PullRequest> = { host: "bitbucket" };
+const BITBUCKET_PRS = [
+  ...samplePrs(1, { ...FAILED_CHECKS, ...BITBUCKET }),
+  ...samplePrs(1, { ...RUNNING_CHECKS, ...BITBUCKET }),
+  ...samplePrs(3, { ...PASSED_CHECKS, ...BITBUCKET }),
+  ...samplePrs(1, { ...PASSED_CHECKS, ...WITH_CONFLICTS, ...BITBUCKET }),
+  ...samplePrs(2, { ...APPROVED, ...PASSED_CHECKS, ...BITBUCKET }),
+];
+const BOTH_HOSTS_PRS = [...BOARD_PRS, ...BITBUCKET_PRS];
+const REVIEW_REQUESTS = [...samplePrs(1, FAILED_CHECKS), ...samplePrs(1, { ...PASSED_CHECKS, ...BITBUCKET }), ...samplePrs(1, PASSED_CHECKS)];
+
+function manifestAction(uuid: string): ManifestAction {
+  const found = MANIFEST.Actions.find((action) => action.UUID === uuid);
+  if (found === undefined) throw new Error(`The manifest has no action ${uuid}`);
+  return found;
+}
+
+// The content of an icon of the plugin, without its <svg> element. Each icon is ICON_PIXELS wide and white.
+function iconContent(path: string): string {
+  const file = readFileSync(new URL(`${path}.svg`, PLUGIN_FOLDER), "utf8");
+  return file.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "").replace(/\s*\n\s*/g, "");
+}
+
+function icon(path: string, [x, y]: Point, size: number): string {
+  return `<g transform="translate(${x},${y}) scale(${size / ICON_PIXELS})">${iconContent(path)}</g>`;
+}
+
+function pane([x, y]: Point, width: number, height: number, fill = PANE_COLOR): string {
+  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${PANE_RADIUS}" fill="${fill}" stroke="${PANE_LINE_COLOR}"/>`;
+}
+
+function setupKeyPoint(index: number): Point {
+  const pitch = SETUP_KEY_PIXELS + SETUP_KEY_GAP;
+  return [DECK_MARGIN + PANE_PADDING + (index % SETUP_DECK.columns) * pitch, PANES_TOP + PANE_PADDING + Math.floor(index / SETUP_DECK.columns) * pitch];
+}
+
+function keyCenter(index: number): Point {
+  const [x, y] = setupKeyPoint(index);
+  return [x + SETUP_KEY_PIXELS / 2, y + SETUP_KEY_PIXELS / 2];
+}
+
+// Where the pointer rests after a drop: off the face, at the bottom right corner of the key.
+function besideKey(index: number): Point {
+  const [x, y] = setupKeyPoint(index);
+  return [x + SETUP_KEY_PIXELS, y + SETUP_KEY_PIXELS];
+}
+
+function actionPoint(action: ManifestAction): Point {
+  return [ACTIONS_LEFT + ACTION_POINTER_LEFT, PANES_TOP + FIRST_ACTION + MANIFEST.Actions.indexOf(action) * ACTION_PITCH];
+}
+
+function radioPoint(choice: AccountChoice): Point {
+  return [DECK_MARGIN + RADIO_LEFT, SETTINGS_TOP + RADIO_FIRST + ACCOUNT_CHOICES.indexOf(choice) * RADIO_PITCH];
+}
+
+function resting([x, y]: Point): Point {
+  return [x + POINTER_REST, y + POINTER_REST];
+}
+
+// The plugin's category, as in the action list of Stream Deck. hovered: the action under the pointer.
+function actionList(hovered: ManifestAction | undefined): string {
+  const height = SETUP_HEIGHT - DECK_MARGIN - PANES_TOP;
+  const rows = MANIFEST.Actions.map((action) => {
+    const [, middle] = actionPoint(action);
+    const isHovered = action === hovered;
+    const highlight = isHovered
+      ? `<rect x="${ACTIONS_LEFT + PANE_PADDING / 2}" y="${middle - ACTION_ROW_HEIGHT / 2}" width="${ACTIONS_WIDTH - PANE_PADDING}" height="${ACTION_ROW_HEIGHT}" rx="6" fill="${HOVER_COLOR}"/>`
+      : "";
+    return (
+      highlight +
+      icon(action.Icon, [ACTIONS_LEFT + PANE_PADDING + 4, middle - ACTION_ICON_PIXELS / 2], ACTION_ICON_PIXELS) +
+      label(action.Name, [ACTIONS_LEFT + ACTION_TEXT_LEFT, middle + MIDDLE_TO_BASELINE], isHovered ? HOVERED_ACTION : ACTION)
+    );
+  }).join("");
+  return (
+    pane([ACTIONS_LEFT, PANES_TOP], ACTIONS_WIDTH, height) +
+    icon(MANIFEST.CategoryIcon, [ACTIONS_LEFT + PANE_PADDING + 4, PANES_TOP + TABS_TOP], ACTION_ICON_PIXELS) +
+    label(MANIFEST.Category, [ACTIONS_LEFT + ACTION_TEXT_LEFT, PANES_TOP + ACTIONS_HEADING_BASELINE], ACTIONS_HEADING) +
+    `<path d="M${ACTIONS_LEFT + PANE_PADDING} ${PANES_TOP + ACTIONS_RULE} h${ACTIONS_WIDTH - PANE_PADDING * 2}" stroke="${PANE_LINE_COLOR}"/>` +
+    rows +
+    caption("Drag an action|onto a key.", [ACTIONS_LEFT + ACTIONS_WIDTH / 2, PANES_TOP + height - ACTION_HINT_ROOM], "middle")
+  );
+}
+
+// The This key tab of a summary key, with its Account setting.
+function settingsPane(action: ManifestAction, checked: AccountChoice): string {
+  const tabWidth = (SETUP_DECK_WIDTH - PANE_PADDING * 2 - TAB_INSET * 2) / TAB_NAMES.length;
+  const tabsLeft = DECK_MARGIN + PANE_PADDING;
+  const tabs = TAB_NAMES.map((name, index) => {
+    const left = tabsLeft + TAB_INSET + index * tabWidth;
+    const isActive = index === 0;
+    const active = isActive
+      ? `<rect x="${left}" y="${SETTINGS_TOP + TABS_TOP + TAB_INSET}" width="${tabWidth}" height="${TABS_HEIGHT - TAB_INSET * 2}" rx="4" fill="${ACTIVE_TAB_COLOR}"/>`
+      : "";
+    return active + label(name, [left + tabWidth / 2, SETTINGS_TOP + TABS_TOP + TAB_BASELINE], isActive ? ACTIVE_TAB : TAB, "middle");
+  }).join("");
+  const radios = ACCOUNT_CHOICES.map((choice) => {
+    const [x, y] = radioPoint(choice);
+    const isChecked = choice === checked;
+    const ring = `<circle cx="${x}" cy="${y}" r="${RADIO_RADIUS}" fill="${isChecked ? WHITE : "none"}" stroke="${isChecked ? WHITE : SETTINGS_LABEL.fill}" stroke-width="1.5"/>`;
+    const dot = isChecked ? `<circle cx="${x}" cy="${y}" r="${RADIO_DOT_RADIUS}" fill="${SETTINGS_COLOR}"/>` : "";
+    return ring + dot + label(ACCOUNT_NAMES[choice], [x + RADIO_TEXT_GAP, y + MIDDLE_TO_BASELINE], isChecked ? CHECKED_RADIO : RADIO);
+  }).join("");
+  const right = DECK_MARGIN + SETUP_DECK_WIDTH - PANE_PADDING;
+  const sectionBaseline = SETTINGS_TOP + SECTION_BASELINE;
+  return (
+    pane([DECK_MARGIN, SETTINGS_TOP], SETUP_DECK_WIDTH, SETTINGS_HEIGHT, SETTINGS_COLOR) +
+    `<rect x="${tabsLeft}" y="${SETTINGS_TOP + TABS_TOP}" width="${SETUP_DECK_WIDTH - PANE_PADDING * 2}" height="${TABS_HEIGHT}" rx="5" fill="${SETTINGS_LINE_COLOR}"/>` +
+    tabs +
+    label("ACCOUNT", [tabsLeft, sectionBaseline], SETTINGS_LABEL) +
+    icon(action.Icon, [right - SETTINGS_ICON_PIXELS, sectionBaseline - SETTINGS_ICON_PIXELS + 4], SETTINGS_ICON_PIXELS) +
+    label(action.Name, [right - SETTINGS_ICON_PIXELS - 6, sectionBaseline], SETTINGS_LABEL, "end") +
+    radios
+  );
+}
+
+function pill(choice: AccountChoice, [left, top]: Point): string {
+  const { fill, text } = PILL_COLORS[choice];
+  return (
+    `<rect x="${left}" y="${top}" width="${PILL_WIDTH}" height="${PILL_HEIGHT}" rx="${PILL_HEIGHT / 2}" fill="${fill}"/>` +
+    label(ACCOUNT_NAMES[choice], [left + PILL_WIDTH / 2, top + PILL_HEIGHT / 2 + 4], { ...PILL, fill: text }, "middle")
+  );
+}
+
+type SetupKey = { index: number; face: string; action: ManifestAction; account: AccountChoice };
+
+// The settings pane of the finished setup: the account of each key.
+function accountTable(keys: SetupKey[]): string {
+  const left = DECK_MARGIN + PANE_PADDING;
+  const rows = keys
+    .map(({ action, account }, index) => {
+      const middle = SETTINGS_TOP + TABLE_FIRST_ROW + index * TABLE_PITCH;
+      return (
+        icon(action.Icon, [left, middle - SETTINGS_ICON_PIXELS / 2], SETTINGS_ICON_PIXELS) +
+        label(action.Name, [left + TABLE_NAME_LEFT, middle + MIDDLE_TO_BASELINE], { ...RADIO, fill: CAPTION_COLOR, weight: 600 }) +
+        pill(account, [left + TABLE_PILL_LEFT, middle - PILL_HEIGHT / 2])
+      );
+    })
+    .join("");
+  return (
+    pane([DECK_MARGIN, SETTINGS_TOP], SETUP_DECK_WIDTH, SETTINGS_HEIGHT) +
+    label("THE ACCOUNT OF EACH KEY", [left, SETTINGS_TOP + TABS_TOP + TAB_BASELINE], SETTINGS_LABEL) +
+    rows
+  );
+}
+
+function emptySettings(): string {
+  return (
+    pane([DECK_MARGIN, SETTINGS_TOP], SETUP_DECK_WIDTH, SETTINGS_HEIGHT) +
+    label("Select a key to see its settings", [DECK_MARGIN + SETUP_DECK_WIDTH / 2, SETTINGS_TOP + SETTINGS_HEIGHT / 2 + MIDDLE_TO_BASELINE], QUIET, "middle")
+  );
+}
+
+// The action that the pointer drags, centred on the tip of the pointer.
+function ghost(action: ManifestAction): string {
+  const half = GHOST_PIXELS / 2;
+  return (
+    `<rect x="${-half}" y="${-half}" width="${GHOST_PIXELS}" height="${GHOST_PIXELS}" rx="${GHOST_RADIUS}" fill="${PANE_COLOR}" fill-opacity="0.92" stroke="${SELECTION_COLOR}" stroke-width="2"/>` +
+    icon(action.Icon, [-GHOST_ICON_PIXELS / 2, -GHOST_ICON_PIXELS / 2], GHOST_ICON_PIXELS)
+  );
+}
+
+function selection(index: number): string {
+  const [x, y] = setupKeyPoint(index);
+  const size = SETUP_KEY_PIXELS + SELECTION_SPACE * 2;
+  return `<rect x="${x - SELECTION_SPACE}" y="${y - SELECTION_SPACE}" width="${size}" height="${size}" rx="13" fill="none" stroke="${SELECTION_COLOR}" stroke-width="${SELECTION_LINE_WIDTH}"/>`;
+}
+
+function clickRing([x, y]: Point): string {
+  return `<circle cx="${x}" cy="${y}" r="${CLICK_RADIUS}" fill="none" stroke="${LINE_COLOR}" stroke-width="${CLICK_LINE_WIDTH}"/>`;
+}
+
+// One step of the setup. pointer: where the pointer is at the end of the step; it glides there during the step.
+type SetupStep = {
+  frames: number;
+  isFinished?: boolean;
+  heading: string;
+  keys: SetupKey[];
+  selected?: SetupKey;
+  hovered?: ManifestAction;
+  isDragging?: boolean;
+  isClicked?: boolean;
+  pointer: Point;
+};
+
+// The positions of the keys on the deck: the layout of the screenshot in the README.
+const SETUP_POSITIONS = { review: 1, deploy: 6, githubMine: 11, bitbucketMine: 12 };
+
+function setupSteps(): SetupStep[] {
+  const mineAction = manifestAction(SUMMARY_ACTION_UUIDS.mine);
+  const deployAction = manifestAction(SUMMARY_ACTION_UUIDS.deploy);
+  const reviewAction = manifestAction(SUMMARY_ACTION_UUIDS.review);
+  const mineFace = (prs: PullRequest[], cap: Host | null): string => renderSummary(mine(prs), DEFAULT_SUMMARY_STYLES.mine, FRAME, cap);
+  const bothMine = mineFace(BOTH_HOSTS_PRS, null);
+  const githubMine: SetupKey = { index: SETUP_POSITIONS.githubMine, face: mineFace(BOARD_PRS, "github"), action: mineAction, account: "github" };
+  const bitbucketMine: SetupKey = { index: SETUP_POSITIONS.bitbucketMine, face: mineFace(BITBUCKET_PRS, "bitbucket"), action: mineAction, account: "bitbucket" };
+  const deployKey: SetupKey = {
+    index: SETUP_POSITIONS.deploy,
+    face: renderSummary(deploy(deployList(BOTH_HOSTS_PRS, () => SAMPLE_PR.destinationBranch)), DEFAULT_SUMMARY_STYLES.deploy, FRAME, null),
+    action: deployAction,
+    account: "all",
+  };
+  const reviewKey: SetupKey = {
+    index: SETUP_POSITIONS.review,
+    face: renderSummary(review(REVIEW_REQUESTS), DEFAULT_SUMMARY_STYLES.review, FRAME, null),
+    action: reviewAction,
+    account: "all",
+  };
+  // A key that was just dropped counts all accounts.
+  const dropped = (key: SetupKey): SetupKey => ({ ...key, face: bothMine, account: "all" });
+  const finished = [githubMine, bitbucketMine, deployKey, reviewKey];
+  const addMine = "1. Drag My PRs onto a key";
+  const addSecond = "3. Add a second My PRs";
+  const addDeploy = "4. Add Deploy and Review";
+  const keepAll = "Keep All accounts: one key counts both";
+  return [
+    { frames: 9, isFinished: true, heading: "My PRs for each account. Deploy and Review for both.", keys: finished, pointer: POINTER_PARK },
+    { frames: 2, heading: addMine, keys: [], hovered: mineAction, pointer: actionPoint(mineAction) },
+    { frames: 3, heading: addMine, keys: [], hovered: mineAction, isDragging: true, pointer: keyCenter(githubMine.index) },
+    { frames: 3, heading: "2. Pick its account on the This key tab", keys: [dropped(githubMine)], selected: dropped(githubMine), pointer: resting(radioPoint("github")) },
+    { frames: 4, heading: "GitHub: the key counts your GitHub PRs", keys: [githubMine], selected: githubMine, isClicked: true, pointer: resting(radioPoint("github")) },
+    { frames: 2, heading: addSecond, keys: [githubMine], hovered: mineAction, pointer: actionPoint(mineAction) },
+    { frames: 3, heading: addSecond, keys: [githubMine], hovered: mineAction, isDragging: true, pointer: keyCenter(bitbucketMine.index) },
+    { frames: 3, heading: addSecond, keys: [githubMine, dropped(bitbucketMine)], selected: dropped(bitbucketMine), pointer: resting(radioPoint("bitbucket")) },
+    { frames: 4, heading: "Bitbucket: the blue cap marks it", keys: [githubMine, bitbucketMine], selected: bitbucketMine, isClicked: true, pointer: resting(radioPoint("bitbucket")) },
+    { frames: 2, heading: addDeploy, keys: [githubMine, bitbucketMine], hovered: deployAction, pointer: actionPoint(deployAction) },
+    { frames: 3, heading: addDeploy, keys: [githubMine, bitbucketMine], hovered: deployAction, isDragging: true, pointer: keyCenter(deployKey.index) },
+    { frames: 3, heading: keepAll, keys: [githubMine, bitbucketMine, deployKey], selected: deployKey, pointer: besideKey(deployKey.index) },
+    { frames: 2, heading: keepAll, keys: [githubMine, bitbucketMine, deployKey], hovered: reviewAction, pointer: actionPoint(reviewAction) },
+    { frames: 3, heading: keepAll, keys: [githubMine, bitbucketMine, deployKey], hovered: reviewAction, isDragging: true, pointer: keyCenter(reviewKey.index) },
+    { frames: 4, heading: keepAll, keys: finished, selected: reviewKey, pointer: besideKey(reviewKey.index) },
+  ];
+}
+
+// The README example, built key by key. The loop starts with the finished setup, so a viewer that does not
+// animate sees every key and its account.
+function accountSetupImage(): string {
+  const steps = setupSteps();
+  const frames: AnimationFrame[] = [];
+  const waypoints: Waypoint[] = [];
+  let pointer = steps[0].pointer;
+  for (const step of steps) {
+    waypoints.push([frames.length, pointer], [frames.length + step.frames, step.pointer]);
+    pointer = step.pointer;
+    for (let stepFrame = 0; stepFrame < step.frames; stepFrame++) {
+      const frame: AnimationFrame = new Map();
+      frame.set("heading", label(step.heading, [DECK_MARGIN, DECK_MARGIN + HEADING_BASELINE], step.isFinished ? HEADING : MARKED_CALLOUT));
+      frame.set("deck", pane([DECK_MARGIN, PANES_TOP], SETUP_DECK_WIDTH, SETUP_DECK_HEIGHT, DECK_PANE_COLOR));
+      for (let index = 0; index < SETUP_DECK.columns * SETUP_DECK.rows; index++) {
+        const key = step.keys.find((placed) => placed.index === index);
+        frame.set(`key-${index}`, placeKey(key?.face ?? blankKey(), setupKeyPoint(index), SETUP_KEY_PIXELS));
+      }
+      frame.set("selection", step.selected === undefined ? "" : selection(step.selected.index));
+      const settings =
+        step.selected !== undefined ? settingsPane(step.selected.action, step.selected.account) : step.isFinished ? accountTable(step.keys) : emptySettings();
+      frame.set("settings", settings);
+      frame.set("actions", actionList(step.hovered));
+      frame.set("click", step.isClicked && stepFrame === 0 && step.selected ? clickRing(radioPoint(step.selected.account)) : "");
+      frame.set("ghost", step.isDragging && step.hovered ? ghost(step.hovered) : "");
+      frames.push(frame);
+    }
+  }
+  const rules: AnimationRules = new Map();
+  const ghostMarkup = loopMarkup(frames.map((frame) => frame.get("ghost") ?? ""), rules);
+  frames.forEach((frame) => frame.delete("ghost"));
+  rules.set(POINTER_CLASS, glideRule(POINTER_CLASS, waypoints, frames.length));
+  const [hiddenX, hiddenY] = POINTER_HIDDEN;
+  const content =
+    flipbookParts(frames, rules) + `<g class="${POINTER_CLASS}" transform="translate(${hiddenX},${hiddenY})">${ghostMarkup}${POINTER}</g>`;
+  return document(SETUP_WIDTH, SETUP_HEIGHT, animationStyle(rules, [POINTER_CLASS]) + content);
+}
+
 mkdirSync(OUTPUT_DIRECTORY, { recursive: true });
 write("tour.svg", tourImage());
 write("overview.svg", overviewImage());
@@ -1000,3 +1399,4 @@ write("summary-styles.svg", summaryImage(README_SUMMARY_GROUPS));
 write("summary-states.svg", summaryImage(SUMMARY_GROUPS));
 write("deploy-keys.svg", deployKeysImage());
 write("accounts.svg", accountsImage());
+write("account-setup.svg", accountSetupImage());
