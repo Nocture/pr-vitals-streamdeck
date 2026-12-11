@@ -45,15 +45,16 @@ Each key comes in three styles. Pick one in the settings of the key.
 
 Add a token for one host or for both. With one account, there is nothing more to set.
 
-With two accounts, each key counts both until you pick its **Account** on the **This key** tab: **All accounts**,
-**GitHub** or **Bitbucket**. For example, use one My PRs key for each account and one Deploy key for both. A press
-opens the list for the account of the key.
+With both, each summary key has its own **Account** on the **This key** tab: **All accounts**, **GitHub** or
+**Bitbucket**. Drag the same key onto your page twice to give each account its own key. For example, one My PRs key
+for each account, and one Deploy and one Review key for both.
 
-![Summary keys: My PRs on GitHub has the GitHub mark, My PRs on Bitbucket has a blue cap, and Deploy for all accounts has no cap. A list of all accounts: a GitHub pull request has a GH chip, a Bitbucket pull request has a BB chip, and the last key says that the Bitbucket token expired.](docs/images/accounts.svg)
+![The example setup, built in a sketch of the Stream Deck window. My PRs goes onto the deck twice: one copy is set to GitHub and gets the GitHub mark, the other is set to Bitbucket and gets a blue cap. Deploy and Review stay on All accounts.](docs/images/account-setup.svg)
 
-The band of a summary key shows the host that it counts. In a list of both hosts, a chip names the host of each pull
-request. When one host has a problem, the keys keep the pull requests of the other host, and a notice names the host.
-[The account of a key](docs/how-it-works.md#the-account-of-a-key) has every rule.
+The band of a summary key shows the account that it counts: the GitHub mark, a blue cap for Bitbucket, or no cap
+for both. A press opens the list for the account of the key. In a list of both hosts, a chip names the host of each
+pull request. When one host has a problem, the keys keep the pull requests of the other host, and a notice names the
+host. [The account of a key](docs/how-it-works.md#the-account-of-a-key) has every rule.
 
 ## Install
 
