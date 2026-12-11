@@ -1,9 +1,19 @@
 import { GitHubRequestError } from "./errors";
-import type { MyPullRequests, PullRequest } from "./types";
+import type { PullRequest } from "../prs/pull-request";
+import type { MyPullRequests } from "./types";
 
 const FINISHED_CHECK_STATES = ["SUCCESS", "NEUTRAL", "SKIPPED"] as const;
 
 const HTTP_OK = 200;
+
+const MERGE_STATES: readonly string[] = ["BEHIND", "DIRTY"];
+const ROLLUP_STATES: Record<string, PullRequest["rollupState"]> = {
+  SUCCESS: "SUCCESS",
+  FAILURE: "FAILURE",
+  ERROR: "FAILURE",
+  PENDING: "PENDING",
+  EXPECTED: "PENDING",
+};
 
 type StateCount = { state: string; count: number };
 
@@ -26,18 +36,19 @@ function toPullRequest(node: Node): PullRequest {
     ...(rollup?.contexts?.statusContextCountsByState ?? []),
   ];
   return {
+    host: "github",
     number: node.number,
     title: node.title,
     url: node.url,
     createdAt: node.createdAt,
     isDraft: node.isDraft,
-    headRefName: node.headRefName,
-    baseRefName: node.baseRefName,
-    reviewDecision: node.reviewDecision,
-    mergeStateStatus: node.mergeStateStatus,
+    sourceBranch: node.headRefName,
+    destinationBranch: node.baseRefName,
+    reviewDecision: node.reviewDecision ?? "REVIEW_REQUIRED",
+    mergeStateStatus: MERGE_STATES.includes(node.mergeStateStatus) ? node.mergeStateStatus : "CLEAN",
     repository: node.repository.name,
     owner: node.repository.owner.login,
-    rollupState: rollup?.state ?? null,
+    rollupState: rollup ? ROLLUP_STATES[rollup.state] ?? null : null,
     finishedChecks: sumCounts(counts.filter(({ state }) => (FINISHED_CHECK_STATES as readonly string[]).includes(state))),
     totalChecks: sumCounts(counts),
   };

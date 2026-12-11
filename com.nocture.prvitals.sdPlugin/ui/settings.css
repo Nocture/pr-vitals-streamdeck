@@ -224,6 +224,14 @@ body {
   margin-top: 8px;
 }
 
+/* The name of a host above its chips in Show PRs from, while both hosts have chips. */
+.source-heading {
+  margin: 8px 0 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--hint);
+}
+
 /* A repo as at the bottom of a PR key: its name in its colour, on a dark chip. */
 .repo-chip {
   position: relative;
@@ -321,7 +329,7 @@ body {
   background: var(--warning);
 }
 
-#account-status {
+.account-status {
   flex: 1;
   min-width: 0;
   color: var(--text);

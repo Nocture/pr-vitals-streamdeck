@@ -1,6 +1,7 @@
 # How it works
 
-The exact rules of the plugin. Back to the [README](../README.md).
+The exact rules of the plugin. Where GitHub and Bitbucket differ, the section says so. Back to the
+[README](../README.md).
 
 ## The seven keys
 
@@ -10,35 +11,105 @@ You find the keys in the **PR Vitals** category of the action list.
 
 | Key | What it shows | Press |
 | --- | --- | --- |
-| **PR slot** | One of your open pull requests | Opens the pull request on GitHub |
-| **Deploy slot** | One of your approved pull requests | Opens the pull request on GitHub |
-| **Review slot** | One of the pull requests that [wait for your review](#the-review-key) | Opens the pull request on GitHub |
-| **My PRs** | Counts of your open pull requests | Switches the deck to the **PR Vitals** profile |
-| **Deploy** | Counts of your approved pull requests | Switches the deck to the **PR Deploy** profile |
-| **Review** | Counts of the pull requests that [wait for your review](#the-review-key) | Switches the deck to the **PR Review** profile |
+| **PR slot** | One of your open pull requests | Opens the pull request on its host |
+| **Deploy slot** | One of your approved pull requests | Opens the pull request on its host |
+| **Review slot** | One of the pull requests that [wait for your review](#the-review-key) | Opens the pull request on its host |
+| **My PRs** | Counts of your open pull requests | Switches the deck to the profile **PR Vitals - My PRs** |
+| **Deploy** | Counts of your approved pull requests | Switches the deck to the profile **PR Vitals - Deploy** |
+| **Review** | Counts of the pull requests that [wait for your review](#the-review-key) | Switches the deck to the profile **PR Vitals - Review** |
 | **Back** | "Back", and the list that the deck shows | Returns to the profile that you came from |
 
-- A slot key has no options of its own. Its settings page shows what a press does, and the account.
-- The plugin comes with three profiles. **PR Vitals** has a Back key and PR slots. **PR Deploy** has a Back key and
-  Deploy slots. **PR Review** has a Back key and Review slots. The Back key is at the top left. Slot keys fill the
-  other keys. On a Plus, the dials do nothing.
+- Each summary key and each slot key has one setting of its own: its [account](#the-account-of-a-key). The style of
+  a summary key is shared by all the summary keys of its kind.
+- The plugin comes with three list profiles. Each one has a Back key at the top left and the slots of its list on
+  the other keys. On a Plus, the dials do nothing. [Lists that follow the key](#lists-that-follow-the-key) tells
+  which account the slots show.
 - You can also put PR slot, Deploy slot and Review slot keys on your own pages.
+
+## The account of a key
+
+An account is your login on one host: GitHub or Bitbucket. A token gives it. An account is set up when its token
+field on the **Account** tab is not empty, also when the token does not work.
+
+- On the **This key** tab, a summary key and a slot key have the setting **Account**: **All accounts**, **GitHub** or
+  **Bitbucket**. A slot key has a fourth choice: **The key that opened this list**.
+- **Account** shows only while both accounts are set up.
+- **All accounts** counts each account that is set up. A key without a choice counts all accounts. So after an
+  update, every key counts all accounts.
+- A key that is set to an account without a token shows "Add GitHub token" or "Add Bitbucket token". A press opens
+  the token page of that host.
+- With one account, a key looks and works as in a plugin for that host alone. The
+  [host marks](#the-host-marks) show which host it is.
+
+## Lists that follow the key
+
+- The slots of the three list profiles are set to **The key that opened this list**. They follow the summary key.
+- A press on a summary key first saves the account of that key, for that deck and that list. Then the deck switches
+  to the list profile, and its slots show the saved account. A press on a token face opens the token page instead.
+- The saved account stays when Stream Deck or the computer restarts.
+- You can also open a list profile by hand, from the profile menu of Stream Deck. Its slots then show the account
+  that the last press of a summary key saved on that deck for that list. Before the first press, they show all
+  accounts.
+- A slot that you drag onto a page shows all accounts. Set it to **The key that opened this list** to make it
+  follow too.
+- Stream Deck installs each list profile once, after it asks you, on the first press of its summary key. It never
+  replaces an installed profile.
+- Some decks have no list profile. See [Troubleshooting](troubleshooting.md#a-press-on-a-summary-key-does-nothing).
 
 ## The order of the keys
 
 - The slots are ordered by row, then by column. With slots on more than one deck, the order goes deck by deck.
 - The newest created pull request goes to the first slot. The next one goes to the slot on its right, and so on,
   row by row.
-- If there are more pull requests than slots, the last key counts the rest. Press it to open the list on GitHub.
-  A PR slot opens your open pull requests. A Deploy slot opens your approved pull requests.
+- A list of all accounts puts the pull requests of both hosts in one order, newest created first. The Deploy list
+  has [its own order](#the-deploy-list).
+- If there are more pull requests than slots, the last key counts the rest. Press it to open the list on the host.
+  On GitHub, a PR slot opens your open pull requests, a Deploy slot your approved pull requests, and a Review slot
+  your review requests. On Bitbucket, each slot opens your dashboard. For all accounts, the press opens one page for
+  each account.
+- The plugin reads your newest 100 pull requests from GitHub and the newest 50 from Bitbucket. On PR slots, the last
+  key counts the others too. The summary keys, the Deploy slots and the Review slots count only the pull requests
+  that the plugin read.
 - Free slots show "No PR".
 - A slot key does not work inside a multi-action.
+
+### How slots share a list
+
+- The slot keys of one kind form one group for each account that they show. A key set to **The key that opened this
+  list** counts with the account that it shows now. With one account set up, **All accounts** and that account are
+  one group.
+- Each group has its own order and its own list. It fills its keys from the first pull request of that list. Its last
+  key counts the pull requests that do not fit.
+- A group can span more than one deck.
+- For example, the PR slots set to GitHub fill from your newest GitHub pull request. The PR slots set to Bitbucket,
+  on the same page, fill from your newest Bitbucket pull request.
 
 ## The band
 
 - A failed pipeline pulses red for 5 minutes after it turns red. Then the red stays still.
 - A draft has no band. A dot before the ticket has the colour of the pipeline. Without checks, the dot is a grey
   ring.
+
+## The pipeline
+
+The band shows the pipeline of the last commit. Each host reports it in its own way.
+
+On GitHub, the band shows the state that GitHub gives for all the checks and statuses of the commit.
+
+- A failed check, or an error, makes the pipeline failed.
+- A check that runs, or one that GitHub expects but that has not started, makes it running.
+- Without a check, the pull request has no checks.
+- The amber share counts the checks that finished: passed, neutral or skipped.
+
+On Bitbucket, the band shows the builds that Bitbucket lists on the pull request.
+
+- One failed or stopped build makes the pipeline failed.
+- Otherwise, the pipeline passed when every build passed.
+- Otherwise, it is running.
+- Without a build, the pull request has no checks.
+
+Bitbucket Pipelines reports one build for a whole pipeline. So the amber share is often empty until the pipeline
+ends.
 
 ## The ticket
 
@@ -56,13 +127,20 @@ The bottom line shows the name of the repository, in its colour. A problem or a 
 
 - "changes asked": a reviewer asked for changes.
 - "behind main": the pull request is approved, but behind its base branch. The name of the base branch comes
-  after "behind".
+  after "behind". On Bitbucket, this shows only for a repository that has the merge check for commits behind the
+  destination branch.
 - "conflicts": the pull request cannot merge into its base. This shows before the approval too, but not on a
-  draft.
-- "offline 4m" or "paused to 14:05": the data is old. See [Troubleshooting](troubleshooting.md).
+  draft. On Bitbucket, a pull request that is behind and has conflicts shows conflicts.
+- "offline 4m" or "paused to 14:05": the data of its host is old. See [Troubleshooting](troubleshooting.md). This
+  notice comes from the updates of My PRs, also on a Review slot. When only the GitHub review search or the
+  Bitbucket review scan is offline, paused or old, the notice shows on the Review summary key and on an empty Review
+  list, but not on the Review slots that hold pull requests.
 
 The words "conflicts" and "behind main" flash, so that you can see which pull requests need action. The flash
 never stops.
+
+In a list of both hosts, a chip at the right end of the bottom line names the host. See
+[The host marks](#the-host-marks).
 
 ## The second press
 
@@ -92,6 +170,8 @@ the key is grey and says "Set the JIRA site". In these two cases, the second pre
 
 What the counts mean:
 
+- A key counts the pull requests of each account that its [account](#the-account-of-a-key) setting shows. A key for
+  all accounts adds the counts of both hosts.
 - **My PRs** counts every open pull request in its total, drafts included. Signal and Ledger show the total in the
   band. Scoreboard shows it in the first tile.
 - Failing, running, passed and no checks count only the pull requests that are not drafts.
@@ -119,26 +199,34 @@ for passed or ready, a dash for no checks, a down arrow for behind, and a pull r
 
 ## The Deploy list
 
-![The PR Deploy profile, with approved pull requests and with none](images/deploy-keys.svg)
+![The profile PR Vitals - Deploy, with approved pull requests and with none](images/deploy-keys.svg)
 
 The Deploy list holds your open pull requests that are approved and that merge into the default branch of their
 repository.
 
-- **Approved** means GitHub's review decision is "approved". It includes approved pull requests that are behind
-  their base or that have conflicts.
+- **Approved** has a different meaning on each host:
+  - On GitHub, GitHub's review decision is "approved".
+  - On Bitbucket, no reviewer asks for changes, at least one reviewer approved, and every approval check of the
+    repository passed. A repository that asks for two approvals needs two. When Bitbucket does not answer the merge
+    checks, one approval is enough, and conflicts and "behind" do not show.
+- On both hosts, the list includes approved pull requests that are behind their base or that have conflicts.
 - **Ready** means approved, up to date, without conflicts, and with a passed pipeline. Only a ready pull request
   has the green background. The Jira status does not count, because the ticket usually moves on after the merge.
-- Ready pull requests come first. The others follow. In each group, the newest created pull request comes first.
+- Ready pull requests come first. The others follow. In each group, the newest created pull request comes first. A
+  list of all accounts mixes both hosts in this order.
 - Stacked pull requests are left out. Their base is another feature branch, so their merge deploys nothing.
-- The plugin reads the default branch of a repository once, over GitHub's REST API. When the plugin cannot read
+- The plugin reads the default branch of a repository once, over the API of its host. When the plugin cannot read
   it, `main` and `master` count as default branches. The plugin tries again after an hour.
 - With no approved pull request, the first Deploy slot says "Nothing approved yet". Press it to open your approved
-  pull requests on GitHub. While the data is old, for example offline, the key says "No data" instead.
+  pull requests on GitHub, or your dashboard on Bitbucket. For all accounts, it opens one page for each account.
+  While the data of a key for one account is old, for example offline, the key says "No data" instead.
 - The rules for "ready" and for stacked pull requests are fixed. They are not settings.
 
 ## The Review key
 
-A pull request waits for your review when all of this is true:
+A pull request waits for your review when all of this is true. The rules differ per host.
+
+On GitHub:
 
 - It is open, and it is not a draft. Its repository is not archived.
 - Someone asked you for a review directly. A request to a team that you belong to does not count, because it can
@@ -146,32 +234,160 @@ A pull request waits for your review when all of this is true:
 - You did not review it since the request. GitHub removes your request when you review, and adds it back when the
   author asks again.
 
-Its pipeline does not matter: a failing pull request waits for you too. **Show PRs from** applies to the Review key
-too.
+On Bitbucket:
 
-A press switches the deck to the **PR Review** profile. Its Review slots show the waiting pull requests, newest first.
-With none, the first Review slot says "Nothing to review". Press it, or the last key when more pull requests wait
-than fit, to open [your review requests](https://github.com/pulls/review-requested) on GitHub. That page also lists
-the requests to your teams.
+- It is open, and it is not a draft.
+- You are one of its reviewers.
+- You did not approve it, and you did not ask for changes.
+
+When a Bitbucket repository clears the approvals after a push, the pull request comes back on the key. After you ask
+for changes, it stays off the key until your state is cleared.
+
+On both hosts, the pipeline does not matter: a failing pull request waits for you too. **Show PRs from** applies to
+the Review key too.
+
+A press switches the deck to the profile **PR Vitals - Review**. Its Review slots show the waiting pull requests,
+newest first. With none, the first Review slot says "Nothing to review". Press it, or the last key when more pull
+requests wait than fit, to open the list on the host. On GitHub, that is
+[your review requests](https://github.com/pulls/review-requested), a page that also lists the requests to your
+teams. On Bitbucket, it is your dashboard. For all accounts, the press opens one page for each account. While the
+data of a key for one account is old, for example offline, the key says "No data" instead.
+
+### The review scan
+
+Bitbucket has no call that lists these pull requests across a workspace. So the plugin asks each repository of the
+workspaces of **Show PRs from**. GitHub needs no scan: one search finds your review requests.
+
+- One scan costs one call per 100 repositories for the list, one call per repository, and one call per waiting pull
+  request for its builds.
+- A scan starts at most every 5 minutes, and only while a Review key or a Review slot that shows Bitbucket is on
+  screen. A key that comes back within 5 minutes, for example after a profile switch, shows the last count.
+- The scan has its own budget: at most 40 calls at once, then 200 calls per hour. So no hour has more than 240 review
+  calls, and a big workspace scans slowly:
+
+  | Repositories | A scan every |
+  | --- | --- |
+  | 10 | 5 minutes |
+  | 30 | 10 minutes |
+  | 50 | 16 minutes |
+  | 100 | 32 minutes |
+
+- The key changes only when a scan is complete. A scan fails when one of its calls fails. One failed scan keeps the
+  last count as it is. The key shows "offline" after two failed scans in a row. One failed scan is enough when the
+  count is old already (see the next point), or when the key has no count yet. A repository that is gone since the
+  list is left out.
+- When no scan renewed the count for twice the usual interval, for example after the computer slept, the key dims
+  the last count and says how old it is, such as "8h old", until the next scan is complete.
+- When Bitbucket asks the plugin to wait, the scan stops until then, and the key shows the time, such as
+  "until 14:05".
+- A new scan starts at once after the computer wakes up, after a new token, and after a change of **Show PRs from**.
+
+## The host marks
+
+- A summary key that counts one host has a cap at the right end of its band: the GitHub mark, or a blue cap for
+  Bitbucket. It counts one host when it is set to one account, or when only one account is set up. A key that counts
+  both hosts has no cap.
+- A pull request key has a chip at the right end of its bottom line only in a list of both hosts: "GH" for GitHub,
+  "BB" for Bitbucket. That is a list of all accounts while both accounts are set up.
+- The last key of a group says "on GitHub" or "on Bitbucket" under its count when the group shows one host.
+- The Back key names the list that the deck shows, such as "deploy". It adds the host, such as
+  "deploy · Bitbucket", when the slots of the list follow a key for one host and both accounts are set up.
+- A token face or a notice names the host only on a key for all accounts while both accounts are set up, or for an
+  account that is not set up. So a key for one account reads as in a plugin for that host alone.
+- Bitbucket has a colour and no logo.
+
+## One host has a problem, or has not answered yet
+
+A problem on one host never stops the keys of the other host.
+
+A key that shows one account works as a plugin for that host alone: the loading face, the token faces, the offline
+notice and the pause notice. [Troubleshooting](troubleshooting.md) shows them.
+
+A key for all accounts, while both accounts are set up, never waits for a slow host. It shows the pull requests of
+each host that has data, and a notice for the other host. So the first Bitbucket review scan, which can take many
+minutes, does not hide your GitHub review requests. The count changes when the second host answers.
+
+The notice names the host, such as "Bitbucket", above the state:
+
+| State | The notice says | When |
+| --- | --- | --- |
+| Loading | "loading" | The host has not answered yet, after a start or a new token |
+| Token problem | "token expired", "token no access", or on GitHub "token needs SSO" | The host refused the token. See [Troubleshooting](troubleshooting.md) |
+| Offline, no data | "offline" | The host failed before its first answer, as [When it updates](#when-it-updates) and [The review scan](#the-review-scan) tell |
+| Offline, old data | "offline 4m" | Two updates of the host failed in a row. The time is the age of the data |
+| Rate limit | "paused to 14:05" on a slot, or a pause sign and "until 14:05" on a summary key | The host asks the plugin to wait until that time |
+| Old review scan | "8h old" | Bitbucket only: the count of the last review scan is old. See [The review scan](#the-review-scan) |
+
+Where the notice shows:
+
+- A summary key shows the notice in a strip at the bottom. The face dims when each of its hosts has a notice, so
+  that none of its counts is fresh.
+- A slot group shows the notice of a host without data on its last key. When the pull requests do not fit, the count
+  takes the key before the notice. A token notice says "press to fix".
+  [Troubleshooting](troubleshooting.md#a-key-for-all-accounts-shows-a-notice) tells what to do.
+- A host with old data keeps its pull requests on the keys. Their bottom line shows the notice of the host, as for
+  one account: see [The bottom line](#the-bottom-line). The chip names the host.
+- An empty Deploy or Review list with a notice shows the empty-list face first, such as "Nothing approved yet", and
+  the notice on the last key. My PRs has no empty-list face: its slots show "No PR", and only a host without data
+  gives a notice key.
+- A key shows one notice. A host without data comes before a host with old data. With the same kind, GitHub comes
+  first.
+
+While no set-up host has data, the key shows what a key for one account shows, for the host with the worst state: a
+token problem first, then an offline or paused host, then a loading host. With the same state on both hosts, GitHub
+comes first. A token face then names its host, such as "GitHub" and "token expired".
 
 ## When it updates
 
-- The plugin asks GitHub every 60 seconds. Each update is one GraphQL query. While a **Review** key is on screen,
-  each update also searches your review requests, with a second query.
+- Each host updates on its own, with its own interval, retries and budget.
+- The plugin asks a host only while a key that shows that host is on screen. A key for all accounts shows each
+  account that is set up. A Back key alone does not count.
+- The GitHub review search and the Bitbucket review scan run only while a Review key or a Review slot that shows
+  that host is on screen.
+- The token check is the exception: it does not wait for a key of its host.
+  [What the plugin finds by itself](tokens.md#what-the-plugin-finds-by-itself) tells when it runs.
+- A host is asked at once when the first key that shows it appears, after the computer wakes up, and when you change
+  its token or **Show PRs from**.
+
+### GitHub
+
+- The plugin asks GitHub every 60 seconds. Each update is one GraphQL query. While a Review key or a Review slot
+  shows GitHub, each update also searches your review requests, with a second query.
 - When GitHub fails on its side, the plugin asks again at once, one time. Such a failure is an HTTP 5xx answer, an
   empty answer, or the GraphQL error "Something went wrong while executing your query". GitHub gives them when a
   search runs out of time, and the next call usually works.
 - The keys say "offline" only after two failed updates in a row. One failed update keeps the keys as they are,
   because GitHub often fails one slow search and answers the next one. When the data is 2 minutes old already, for
   example after a sleep, one failed update is enough.
-- It asks Jira every 5 minutes, with one call for all the tickets on the keys. A ticket that is new on the keys is
-  asked for sooner.
+- When GitHub's rate limit stops the plugin, it waits until the time that GitHub gives.
+
+### Bitbucket
+
+- The plugin asks Bitbucket every 60 seconds. One update is one call per shown workspace, plus one call per pull
+  request for its builds.
+- When Bitbucket fails on its side, with an HTTP 5xx answer, the plugin makes that call again at once, one time.
+  The next call usually works. The second call counts in the budgets below.
+- The keys say "offline" only after two failed updates in a row. One failed update keeps the keys as they are,
+  because the next update usually works. When the data is two update intervals old already, for example after a
+  sleep, one failed update is enough.
+- It asks for the merge checks of a pull request only when the pull request changed: a push, a change of the
+  destination branch, an approval or a change request. After 30 minutes it asks again anyway. It never asks them for
+  a draft.
+- Bitbucket allows 1,000 calls per hour for all your tools. The plugin plans for 600 for your pull requests, and at
+  most 240 more for the [review scan](#the-review-scan). It counts every call of the last update, the merge checks
+  included. With more than 10 calls, the next update comes after 2 minutes, with more than 20 after 3 minutes, and
+  so on. So the first update after a start, or after a push to a busy base branch, can make the next one wait
+  longer. The footer of the settings shows the interval.
+- When Bitbucket's rate limit stops the plugin, it waits for the time in Bitbucket's `Retry-After` header. Without
+  that header, it waits 10 minutes.
+
+### Jira and the token checks
+
+- The plugin asks Jira every 5 minutes, with one call for all the tickets on the keys. A ticket that is new on the
+  keys is asked for sooner.
 - It checks a token at once when you change it. It checks a site or an email that you type 1 second after your last
   change.
-- When GitHub or Jira did not answer that check, the plugin checks again with the next update, then after 1, 2, 4, 8
+- When a host or Jira did not answer that check, the plugin checks again with the next update, then after 1, 2, 4, 8
   and 16 minutes, and then every 30 minutes.
 - When Jira refuses the Jira token on a later call, for example because it expired, the plugin stops asking Jira
   until you change a setting on the **Account** tab.
-- It asks only while a key that needs data is on screen. A Back key alone does not count.
-- It asks at once when Stream Deck starts, after the computer wakes up, and when the first key appears. It also
-  asks at once when you change the token or **Show PRs from**.

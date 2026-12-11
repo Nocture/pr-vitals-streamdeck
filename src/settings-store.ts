@@ -1,25 +1,32 @@
 import streamDeck from "@elgato/streamdeck";
 import { messageOf, warnOnFailure } from "./log";
+import type { ListKind } from "./profiles";
+import type { AccountChoice } from "./prs/list-state";
 import { assignRepoColors, fallbackRepoColor } from "./prs/repo-colors";
 import {
   type GlobalSettings,
   loadGlobalSettings,
+  type OpenedAccounts,
   REPO_COLOR_PATTERN,
   saveGlobalSettings,
+  validOpenedAccounts,
   validOwnerChoices,
   validRepoColors,
+  validWorkspaceChoices,
 } from "./settings";
 
 export const SETTINGS_RETRY_MS = 5_000;
 
 /**
- * The global settings. Only the plugin writes two fields: repoColors and ownerChoices.
- * After the first load, the plugin's copy of these two fields wins. A write that drops or changes them gets them back.
+ * The global settings. Only the plugin writes four fields: repoColors, ownerChoices, workspaceChoices and
+ * openedAccounts. After the first load, the plugin's copy of these fields wins. A write that drops or changes them gets them back.
  */
 export class SettingsStore {
   private currentSettings: GlobalSettings = {};
   private repoColors: Record<string, string> = {};
   private currentOwnerChoices: Record<string, boolean> = {};
+  private currentWorkspaceChoices: Record<string, boolean> = {};
+  private currentOpenedAccounts: OpenedAccounts = {};
   private isLoaded = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -32,6 +39,15 @@ export class SettingsStore {
 
   get ownerChoices(): Record<string, boolean> {
     return this.currentOwnerChoices;
+  }
+
+  get workspaceChoices(): Record<string, boolean> {
+    return this.currentWorkspaceChoices;
+  }
+
+  // The account that the last pressed summary key of the deck had for the list.
+  openedAccount(deviceId: string, list: ListKind): AccountChoice {
+    return (Object.hasOwn(this.currentOpenedAccounts, deviceId) && this.currentOpenedAccounts[deviceId][list]) || "all";
   }
 
   repoColor(repo: string): string {
@@ -57,6 +73,23 @@ export class SettingsStore {
     this.currentOwnerChoices = { ...this.currentOwnerChoices, [login]: isShown };
     this.saveOwnedFields();
     return true;
+  }
+
+  // Returns whether the choice was saved. The caller checks that the slug is a known workspace.
+  setWorkspaceShown(slug: string, isShown: boolean): boolean {
+    if (!this.isLoaded || typeof isShown !== "boolean") return false;
+    this.currentWorkspaceChoices = { ...this.currentWorkspaceChoices, [slug]: isShown };
+    this.saveOwnedFields();
+    return true;
+  }
+
+  setOpenedAccount(deviceId: string, list: ListKind, choice: AccountChoice): void {
+    if (!this.isLoaded || this.openedAccount(deviceId, list) === choice) return;
+    const lists = Object.hasOwn(this.currentOpenedAccounts, deviceId) ? this.currentOpenedAccounts[deviceId] : {};
+    this.currentOpenedAccounts = Object.assign(Object.create(null), this.currentOpenedAccounts, {
+      [deviceId]: { ...lists, [list]: choice },
+    });
+    this.saveOwnedFields();
   }
 
   colorNewRepos(repos: string[]): void {
@@ -91,6 +124,8 @@ export class SettingsStore {
       this.isLoaded = true;
       this.repoColors = Object.assign(Object.create(null), validRepoColors(settings.repoColors));
       this.currentOwnerChoices = validOwnerChoices(settings.ownerChoices);
+      this.currentWorkspaceChoices = validWorkspaceChoices(settings.workspaceChoices);
+      this.currentOpenedAccounts = validOpenedAccounts(settings.openedAccounts);
       this.currentSettings = settings;
     } else if (this.isOwnedFieldsChanged(settings)) {
       this.saveOwnedFields(settings);
@@ -100,11 +135,20 @@ export class SettingsStore {
   }
 
   private isOwnedFieldsChanged(settings: GlobalSettings): boolean {
-    return !isSameRecord(settings.repoColors, this.repoColors) || !isSameRecord(settings.ownerChoices, this.currentOwnerChoices);
+    return (
+      !isSameRecord(settings.repoColors, this.repoColors) ||
+      !isSameRecord(settings.ownerChoices, this.currentOwnerChoices) ||
+      !isSameRecord(settings.workspaceChoices, this.currentWorkspaceChoices) ||
+      !isSameOpenedAccounts(settings.openedAccounts, this.currentOpenedAccounts)
+    );
   }
 
   private saveOwnedFields(base: GlobalSettings = this.currentSettings): void {
-    this.currentSettings = { ...base, repoColors: this.repoColors, ownerChoices: this.currentOwnerChoices };
+    this.currentSettings = { ...base, repoColors: this.repoColors,
+      ownerChoices: this.currentOwnerChoices,
+      workspaceChoices: this.currentWorkspaceChoices,
+      openedAccounts: this.currentOpenedAccounts,
+    };
     void warnOnFailure(saveGlobalSettings(this.currentSettings), "Settings save");
   }
 }
@@ -113,4 +157,12 @@ export class SettingsStore {
 function isSameRecord<Value>(incoming: Record<string, Value> | undefined, current: Record<string, Value>): boolean {
   const incomingKeys = Object.keys(incoming ?? {});
   return incomingKeys.length === Object.keys(current).length && incomingKeys.every((key) => incoming?.[key] === current[key]);
+}
+
+function isSameOpenedAccounts(incoming: OpenedAccounts | undefined, current: OpenedAccounts): boolean {
+  const incomingDevices = Object.keys(incoming ?? {});
+  return (
+    incomingDevices.length === Object.keys(current).length &&
+    incomingDevices.every((deviceId) => Object.hasOwn(current, deviceId) && isSameRecord(incoming?.[deviceId], current[deviceId]))
+  );
 }

@@ -1,6 +1,8 @@
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
+import { textWidth } from "./face/fit-text";
+import { KEY_SIZE } from "./face/svg";
 import { VIEWER_LOGIN_QUERY, VIEWER_QUERY } from "./github/query";
-import type { PullRequest } from "./github/types";
+import type { PullRequest } from "./prs/pull-request";
 
 export function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
@@ -34,13 +36,14 @@ export function prNode(overrides: object = {}): object {
 
 export function pullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
   return {
+    host: "github",
     number: 10342,
     title: "ABC-20415 Profile page: avatar upload",
     url: "https://github.com/acme/billing/pull/10342",
     createdAt: "2026-11-11T10:00:00Z",
     isDraft: false,
-    headRefName: "ABC-20415-Avatar-upload-design",
-    baseRefName: "main",
+    sourceBranch: "ABC-20415-Avatar-upload-design",
+    destinationBranch: "main",
     reviewDecision: "REVIEW_REQUIRED",
     mergeStateStatus: "BEHIND",
     repository: "billing",
@@ -92,6 +95,19 @@ export function svgTexts(svg: string): string[] {
   );
 }
 
+const TEXT_ELEMENT = /<text x="([\d.-]+)" y="[\d.-]+" text-anchor="(\w+)" font-family="Arial" font-size="(\d+)"[^>]*>([^<]*)<\/text>/g;
+
+// Each text of the face is at least minSize and lies inside the key.
+export function expectTextFitsKey(face: string, minSize: number): void {
+  for (const [, x, anchor, size, content] of face.matchAll(TEXT_ELEMENT)) {
+    const width = textWidth(content, Number(size));
+    const left = anchor === "middle" ? Number(x) - width / 2 : anchor === "end" ? Number(x) - width : Number(x);
+    expect(Number(size), content).toBeGreaterThanOrEqual(minSize);
+    expect(left, content).toBeGreaterThanOrEqual(0);
+    expect(left + width, content).toBeLessThanOrEqual(KEY_SIZE);
+  }
+}
+
 const PR_SLOT_MANIFEST_ID = "com.nocture.prvitals.pr-slot";
 // A key in a multi-action has no position. Its device does not matter for the slots.
 const MULTI_ACTION_DEVICE_ID = "deck-multi-action";
@@ -100,17 +116,18 @@ const MULTI_ACTION_DEVICE_ID = "deck-multi-action";
 const DEVICE_TYPES = { StreamDeckMini: 1, StreamDeckXL: 2, StreamDeckMobile: 3 };
 
 export type KeyPosition = { deviceId: string; row: number; column: number };
-type KeyOptions = { manifestId?: string; deviceType?: number };
+type KeyOptions = { manifestId?: string; deviceType?: number; settings?: object };
 
 // `name` tells two keys apart. A key in a multi-action has the position null.
 export function createKey(
   position: KeyPosition | null,
   name: string,
-  { manifestId = PR_SLOT_MANIFEST_ID, deviceType = DEVICE_TYPES.StreamDeckXL }: KeyOptions = {},
+  { manifestId = PR_SLOT_MANIFEST_ID, deviceType = DEVICE_TYPES.StreamDeckXL, settings = {} }: KeyOptions = {},
 ) {
   return {
     id: "key-" + name,
     manifestId,
+    settings,
     device: { id: position?.deviceId ?? MULTI_ACTION_DEVICE_ID, type: deviceType },
     coordinates: position === null ? undefined : { row: position.row, column: position.column },
     isKey: () => true,
@@ -120,6 +137,11 @@ export function createKey(
 }
 
 export type FakeKey = ReturnType<typeof createKey>;
+
+// Sends the event that the SDK sends when the key appears.
+export function appear(action: { onWillAppear?: Function }, key: FakeKey): void {
+  void action.onWillAppear?.({ action: key, payload: { settings: key.settings } });
+}
 
 // The keys on screen and the Stream Deck global settings.
 export const stage = { globalSettings: {} as object, keys: [] as FakeKey[] };

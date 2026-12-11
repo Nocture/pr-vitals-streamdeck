@@ -1,13 +1,13 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { KeyUpEvent, SendToPluginEvent, WillAppearEvent } from "@elgato/streamdeck";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { KeyUpEvent, SendToPluginEvent } from "@elgato/streamdeck";
 import { BUILD_LABEL } from "../build";
 import { SVG_DATA_PREFIX } from "../face/svg";
-import { POLL_INTERVAL_MS } from "../poller";
+import { POLL_INTERVAL_MS } from "../hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
 import type { ListKind } from "../profiles";
 import type { PropertyInspectorRequest } from "../property-inspector";
 import type { KeySettings } from "../settings";
-import { createKey, type FakeKey, stage, streamDeckMock, svgTexts } from "../test-support";
+import { appear as sendWillAppear, createKey, type FakeKey, stage, streamDeckMock, svgTexts } from "../test-support";
 import { BackAction } from "./back";
 import { DeploySlotAction } from "./deploy-slot";
 import { PrSlotAction } from "./pr-slot";
@@ -41,14 +41,14 @@ function startPlugin(): Promise<void> {
 function appearBack(deviceId: string): FakeKey {
   const key = createKey({ deviceId, row: 0, column: 0 }, `back-${deviceId}`, { manifestId: BACK_ID });
   stage.keys = [...stage.keys, key];
-  void back.onWillAppear({ action: key } as unknown as WillAppearEvent<KeySettings>);
+  sendWillAppear(back, key);
   return key;
 }
 
-function appearSlot(list: ListKind, deviceId: string): void {
-  const key = createKey({ deviceId, row: 1, column: 0 }, `${list}-${deviceId}`, { manifestId: SLOT_IDS[list] });
+function appearSlot(list: ListKind, deviceId: string, settings: KeySettings = {}): void {
+  const key = createKey({ deviceId, row: 1, column: 0 }, `${list}-${deviceId}`, { manifestId: SLOT_IDS[list], settings });
   stage.keys = [...stage.keys, key];
-  void slots[list].onWillAppear({ action: key } as unknown as WillAppearEvent<KeySettings>);
+  sendWillAppear(slots[list], key);
 }
 
 function shown(key: FakeKey): string[] {
@@ -93,6 +93,24 @@ test("names the list of the slot keys on its deck", async () => {
   expect(shown(onMyPrs)).toEqual(["Back", "my PRs"]);
   expect(shown(onReview)).toEqual(["Back", "review"]);
   expect(shown(alone)).toEqual(["Back"]);
+});
+
+describe("the host on the label", () => {
+  const BOTH_TOKENS = { githubToken: "ghp_test", bitbucketToken: "ATATT_test" };
+  const OPENED_FOR_GITHUB = { openedAccounts: { "deck-1": { mine: "github" } } };
+
+  test.each([
+    ["all accounts", BOTH_TOKENS, ["Back", "my PRs"]],
+    ["a saved GitHub choice and both accounts", { ...BOTH_TOKENS, ...OPENED_FOR_GITHUB }, ["Back", "my PRs · GitHub"]],
+    ["a saved GitHub choice and only a GitHub account", { githubToken: "ghp_test", ...OPENED_FOR_GITHUB }, ["Back", "my PRs"]],
+  ])("with %s, the label names the host only when the list shows one of two set-up accounts", async (_, settings, expected) => {
+    stage.globalSettings = settings;
+    await startPlugin();
+    const key = appearBack("deck-1");
+    appearSlot("mine", "deck-1", { account: "follow" });
+    await vi.advanceTimersByTimeAsync(APPEAR_SETTLE_MS);
+    expect(shown(key)).toEqual(expected);
+  });
 });
 
 test("a Back key alone does not call GitHub", async () => {

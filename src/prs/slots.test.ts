@@ -1,16 +1,18 @@
 import { describe, expect, test } from "vitest";
-import type { PullRequest } from "../github/types";
+import type { HostNotice } from "./list-state";
+import type { PullRequest } from "./pull-request";
 import { orderSlotKeys, slotContents, type SlotKey } from "./slots";
 
 function pullRequests(count: number): PullRequest[] {
   return Array.from({ length: count }, (_, index) => ({
+    host: "github",
     number: index + 1,
     title: `Change ${index + 1}`,
     url: `https://github.com/acme/billing/pull/${index + 1}`,
     createdAt: "2026-11-20T10:00:00Z",
     isDraft: false,
-    headRefName: "feature",
-    baseRefName: "main",
+    sourceBranch: "feature",
+    destinationBranch: "main",
     reviewDecision: "REVIEW_REQUIRED",
     mergeStateStatus: "CLEAN",
     repository: "billing",
@@ -71,5 +73,27 @@ describe("slotContents", () => {
 
   test("zero slots show nothing", () => {
     expect(slotContents(pullRequests(2), 0, 2)).toEqual([]);
+  });
+});
+
+describe("slotContents with a notice", () => {
+  const notice: HostNotice = { host: "bitbucket", kind: "loading" };
+
+  test("the last slot shows the notice, and a free slot before it is empty", () => {
+    const contents = slotContents(pullRequests(3), 5, 3, notice);
+
+    expect(contents.map((content) => content.kind)).toEqual(["pr", "pr", "pr", "empty", "notice"]);
+    expect(contents[4]).toEqual({ kind: "notice", notice });
+  });
+
+  test("the count of the pull requests that do not fit takes the slot before the notice", () => {
+    const contents = slotContents(pullRequests(6), 5, 6, notice);
+
+    expect(contents.map((content) => content.kind)).toEqual(["pr", "pr", "pr", "overflow", "notice"]);
+    expect(contents[3]).toEqual({ kind: "overflow", count: 3 });
+  });
+
+  test("a single slot shows the notice", () => {
+    expect(slotContents(pullRequests(2), 1, 2, notice)).toEqual([{ kind: "notice", notice }]);
   });
 });

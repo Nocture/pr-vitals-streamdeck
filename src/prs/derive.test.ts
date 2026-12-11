@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "./pull-request";
 import {
   branchProjects,
   finishedShareOf,
@@ -15,13 +15,14 @@ const JIRA_PROJECTS = ["ABC", "XYZ"];
 
 function pullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
   return {
+    host: "github",
     number: 1,
     title: "Some change",
     url: "https://github.com/acme/billing/pull/1",
     createdAt: "2026-11-20T10:00:00Z",
     isDraft: false,
-    headRefName: "feature",
-    baseRefName: "main",
+    sourceBranch: "feature",
+    destinationBranch: "main",
     reviewDecision: "REVIEW_REQUIRED",
     mergeStateStatus: "CLEAN",
     repository: "billing",
@@ -37,9 +38,7 @@ describe("pipelineOf", () => {
   test.each([
     ["SUCCESS", "passed"],
     ["FAILURE", "failed"],
-    ["ERROR", "failed"],
     ["PENDING", "running"],
-    ["EXPECTED", "running"],
     [null, "none"],
   ] as const)("maps the rollup state %s to a pipeline", (rollupState, expected) => {
     expect(pipelineOf(pullRequest({ rollupState }))).toBe(expected);
@@ -54,7 +53,6 @@ describe("reviewOf", () => {
     [false, "APPROVED", "DIRTY", "conflicts"],
     [false, "APPROVED", "CLEAN", "approved"],
     [false, "REVIEW_REQUIRED", "CLEAN", "review"],
-    [false, null, "CLEAN", "review"],
   ] as const)(
     "maps draft=%s, decision %s and merge state %s to a review state",
     (isDraft, reviewDecision, mergeStateStatus, expected) => {
@@ -71,22 +69,22 @@ describe("leadOf", () => {
     ["XYZ-2051 OAuth2", "abc-1", "XYZ-2051", "OAuth2"],
     ["UTF-8 fix", "feature", null, "UTF-8 fix"],
     ["ABC-1", "feature", "ABC-1", "ABC-1"],
-  ])("finds the ticket in the title, else in the branch: %s on %s", (title, headRefName, ticket, expectedTitle) => {
-    expect(leadOf(pullRequest({ title, headRefName }), JIRA_PROJECTS)).toEqual({
+  ])("finds the ticket in the title, else in the branch: %s on %s", (title, sourceBranch, ticket, expectedTitle) => {
+    expect(leadOf(pullRequest({ title, sourceBranch }), JIRA_PROJECTS)).toEqual({
       ticket,
       title: expectedTitle,
     });
   });
 
   test("a ticket of a project that is not in the list is no ticket", () => {
-    expect(leadOf(pullRequest({ title: "ABC-1 Fix", headRefName: "feature" }), ["XYZ"])).toEqual({
+    expect(leadOf(pullRequest({ title: "ABC-1 Fix", sourceBranch: "feature" }), ["XYZ"])).toEqual({
       ticket: null,
       title: "ABC-1 Fix",
     });
   });
 
   test("with no Jira projects nothing is a ticket", () => {
-    expect(leadOf(pullRequest({ title: "ABC-20415 Profile page", headRefName: "abc-1" }), [])).toEqual({
+    expect(leadOf(pullRequest({ title: "ABC-20415 Profile page", sourceBranch: "abc-1" }), [])).toEqual({
       ticket: null,
       title: "ABC-20415 Profile page",
     });
@@ -96,13 +94,13 @@ describe("leadOf", () => {
 describe("branchProjects", () => {
   test("learns each project once from an upper-case ticket at the start of a branch name", () => {
     const branches = ["ABC-1-avatar", "ABC-22-export", "XYZ-3", "release-2026", "feature/OPS-4-login", "UTF-8-fix", "abc-5-lower"];
-    expect(branchProjects(branches.map((headRefName) => pullRequest({ headRefName })))).toEqual(["ABC", "XYZ", "UTF"]);
+    expect(branchProjects(branches.map((sourceBranch) => pullRequest({ sourceBranch })))).toEqual(["ABC", "XYZ", "UTF"]);
   });
 });
 
 describe("problemOf", () => {
   test.each([
-    ["behind on master", { reviewDecision: "APPROVED", mergeStateStatus: "BEHIND", baseRefName: "master" }, "behind master"],
+    ["behind on master", { reviewDecision: "APPROVED", mergeStateStatus: "BEHIND", destinationBranch: "master" }, "behind master"],
     ["approved and conflicting", { reviewDecision: "APPROVED", mergeStateStatus: "DIRTY" }, "conflicts"],
     ["in review and conflicting", { reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "DIRTY" }, "conflicts"],
     ["a draft and conflicting", { isDraft: true, mergeStateStatus: "DIRTY" }, null],
@@ -138,7 +136,11 @@ describe("finishedShareOf", () => {
 });
 
 describe("prIdentity", () => {
-  test("joins owner, repository and number", () => {
-    expect(prIdentity(pullRequest({ owner: "acme", repository: "billing", number: 42 }))).toBe("acme/billing#42");
+  test("joins host, owner, repository and number", () => {
+    expect(prIdentity(pullRequest({ number: 10342 }))).toBe("github:acme/billing#10342");
+  });
+
+  test("differs between hosts for the same owner, repository and number", () => {
+    expect(prIdentity(pullRequest({ host: "bitbucket", number: 10342 }))).toBe("bitbucket:acme/billing#10342");
   });
 });

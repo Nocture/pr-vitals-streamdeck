@@ -1,6 +1,8 @@
 # Local tool folders
 .claude/
 .vscode/
+.superpowers/
+docs/superpowers/
 
 # Node.js
 node_modules/

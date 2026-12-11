@@ -1,4 +1,4 @@
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "./pull-request";
 
 export type Pipeline = "passed" | "running" | "failed" | "none";
 export type Review = "approved" | "behind" | "conflicts" | "changes" | "review" | "draft";
@@ -17,10 +17,8 @@ export function pipelineOf(pr: PullRequest): Pipeline {
     case "SUCCESS":
       return "passed";
     case "FAILURE":
-    case "ERROR":
       return "failed";
     case "PENDING":
-    case "EXPECTED":
       return "running";
     default:
       return "none";
@@ -49,7 +47,7 @@ export function finishedShareOf(pr: PullRequest): number {
 
 /** The projects of the tickets at the start of the branch names. They count as tickets while Jira gives no project list. */
 export function branchProjects(prs: PullRequest[]): string[] {
-  const projects = prs.map((pr) => BRANCH_PROJECT.exec(pr.headRefName)?.[1]).filter((project) => project !== undefined);
+  const projects = prs.map((pr) => BRANCH_PROJECT.exec(pr.sourceBranch)?.[1]).filter((project) => project !== undefined);
   return [...new Set(projects)];
 }
 
@@ -63,7 +61,7 @@ export function leadOf(pr: PullRequest, ticketProjects: string[]): Lead {
     const rest = pr.title.slice(fromTitle[0].length);
     return { ticket: fromTitle[1], title: rest === "" ? pr.title : rest };
   }
-  const fromBranch = BRANCH_TICKET.exec(pr.headRefName);
+  const fromBranch = BRANCH_TICKET.exec(pr.sourceBranch);
   if (fromBranch) {
     const ticket = fromBranch[1].toUpperCase();
     if (ticketProjects.includes(projectOf(ticket))) return { ticket, title: pr.title };
@@ -73,7 +71,7 @@ export function leadOf(pr: PullRequest, ticketProjects: string[]): Lead {
 
 export function problemOf(pr: PullRequest): string | null {
   const review = reviewOf(pr);
-  if (review === "behind") return `${BEHIND_PROBLEM_PREFIX}${pr.baseRefName}`;
+  if (review === "behind") return `${BEHIND_PROBLEM_PREFIX}${pr.destinationBranch}`;
   if (review === "conflicts") return CONFLICTS_PROBLEM;
   if (review === "changes") return "changes asked";
   if (!pr.isDraft && pr.mergeStateStatus === "DIRTY") return CONFLICTS_PROBLEM;
@@ -94,5 +92,5 @@ export function sortMyPrs(prs: PullRequest[]): PullRequest[] {
 }
 
 export function prIdentity(pr: PullRequest): string {
-  return `${pr.owner}/${pr.repository}#${pr.number}`;
+  return `${pr.host}:${pr.owner}/${pr.repository}#${pr.number}`;
 }

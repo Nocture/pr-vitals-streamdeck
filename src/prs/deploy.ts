@@ -1,5 +1,5 @@
-import type { PullRequest } from "../github/types";
-import { isReadyState, pipelineOf, reviewOf } from "./derive";
+import type { PullRequest } from "./pull-request";
+import { isReadyState, pipelineOf, reviewOf, sortMyPrs } from "./derive";
 
 const FALLBACK_DEFAULT_BRANCHES = ["main", "master"];
 
@@ -11,7 +11,7 @@ export function isReady(pr: PullRequest): boolean {
 
 export function isDeployable(pr: PullRequest, defaultBranch: string | undefined): boolean {
   const targetsDefaultBranch =
-    defaultBranch === undefined ? FALLBACK_DEFAULT_BRANCHES.includes(pr.baseRefName) : pr.baseRefName === defaultBranch;
+    defaultBranch === undefined ? FALLBACK_DEFAULT_BRANCHES.includes(pr.destinationBranch) : pr.destinationBranch === defaultBranch;
   return DEPLOYABLE_REVIEWS.includes(reviewOf(pr)) && targetsDefaultBranch;
 }
 
@@ -21,4 +21,9 @@ export function deployList(
 ): PullRequest[] {
   const deployable = prs.filter((pr) => isDeployable(pr, defaultBranchOf(pr)));
   return [...deployable.filter(isReady), ...deployable.filter((pr) => !isReady(pr))];
+}
+
+export function orderDeploy(prs: PullRequest[]): PullRequest[] {
+  const newestFirst = sortMyPrs(prs);
+  return [...newestFirst.filter(isReady), ...newestFirst.filter((pr) => !isReady(pr))];
 }

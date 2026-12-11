@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { bundledProfileFiles, type PluginManifest, profileEntries, stableUuid, type ZipEntry, zipFiles } from "./profile-files";
-import { BUNDLED_PROFILES, type ProfileLayout } from "./profiles";
+import { BUNDLED_PROFILES, bundledProfileOf, type ProfileLayout } from "./profiles";
 
 const SLOT_ID = "com.nocture.prvitals.pr-slot";
 const BACK_ID = "com.nocture.prvitals.back";
@@ -15,7 +15,7 @@ const MANIFEST: PluginManifest = {
     { Name: "Back", UUID: BACK_ID },
   ],
 };
-const LAYOUT: ProfileLayout = { name: "PR Vitals", model: "20GAT9901", columns: 8, rows: 4, hasEncoders: false, slotActionUuid: SLOT_ID };
+const LAYOUT: ProfileLayout = { name: "PR Vitals", model: "20GAT9901", columns: 8, rows: 4, hasEncoders: false, slotActionUuid: SLOT_ID, slotSettings: { account: "follow" } };
 const SEED = "profiles/PR Vitals XL";
 const KEY_COUNT = 32;
 const PLUGIN_FOLDER = new URL("../com.nocture.prvitals.sdPlugin/", import.meta.url);
@@ -27,7 +27,7 @@ const CENTRAL_HEADER_SIZE = 46;
 const LOCAL_HEADER_SIZE = 30;
 const DEFLATED = 8;
 
-type KeyAction = { ActionID: string; Name: string; UUID: string; Plugin: unknown };
+type KeyAction = { ActionID: string; Name: string; UUID: string; Plugin: unknown; Settings: unknown };
 type ProfileManifest = { Pages: { Pages: string[] } };
 type PageManifest = { Controllers: { Actions: Record<string, KeyAction> | null; Type: string }[] };
 
@@ -90,6 +90,24 @@ test("puts Back top left and a slot on every other key", () => {
   expect(actions["0,0"]).toMatchObject({ UUID: BACK_ID, Name: "Back" });
   expect(actions["7,3"]).toMatchObject({ UUID: SLOT_ID, Name: "PR slot" });
   expect(slotKeys).toHaveLength(KEY_COUNT - 1);
+});
+
+test("every slot follows the key and Back has no settings", () => {
+  const actions = keyActionsOf(entries);
+  const slots = Object.entries(actions).filter(([key]) => key !== "0,0");
+
+  expect(actions["0,0"].Settings).toEqual({});
+  expect(slots).toHaveLength(KEY_COUNT - 1);
+  for (const [, action] of slots) expect(action.Settings).toEqual({ account: "follow" });
+});
+
+test("a bundled profile carries the list name in its path and inside", () => {
+  const { manifestName, layout } = BUNDLED_PROFILES.deploy[2]!;
+  const manifest = { ...MANIFEST, Actions: [...MANIFEST.Actions, { Name: "Deploy slot", UUID: layout.slotActionUuid }] };
+  const profile = fileAt(profileEntries(manifestName, layout, manifest), (path) => PROFILE_MANIFEST_PATH.test(path));
+
+  expect(bundledProfileOf("deploy", 2)).toBe("profiles/PR Vitals - Deploy XL");
+  expect(JSON.parse(profile.content).Name).toBe("PR Vitals - Deploy");
 });
 
 test("the Mini profile has Back and five slots", () => {
@@ -175,6 +193,8 @@ test("the committed profile files are built from the current manifest", () => {
   const byName = (a: { Name: string }, b: { Name: string }) => a.Name.localeCompare(b.Name);
 
   expect(bundled).toHaveLength(15);
+  expect(new Set(bundled.map(({ Name }) => Name.replace(/ (XL|MK2|Mini|Plus|Neo)$/, ""))))
+    .toEqual(new Set(["profiles/PR Vitals - My PRs", "profiles/PR Vitals - Deploy", "profiles/PR Vitals - Review"]));
   expect((manifest.Profiles as { Name: string }[]).toSorted(byName)).toEqual(bundled.toSorted(byName));
   expect(files.map(({ path }) => path)).toEqual(bundled.map(({ Name }) => `${Name}.streamDeckProfile`));
   for (const { path, zip } of files) {

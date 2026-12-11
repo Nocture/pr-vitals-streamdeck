@@ -7,15 +7,18 @@ import { warnOnFailure } from "../log";
 import type { PrStatus, StatusView } from "../pr-status";
 import { BACK_ACTION_UUID, type ListKind } from "../profiles";
 import { answerPropertyInspector, type PropertyInspectorRequest } from "../property-inspector";
+import type { AccountChoice } from "../prs/list-state";
+import { HOST_NAMES } from "../prs/pull-request";
 import type { KeySettings } from "../settings";
 import type { SlotAction } from "./slot-action";
 
 const LIST_LABELS: Record<ListKind, string> = { mine: "my PRs", deploy: "deploy", review: "review" };
 const LABEL_ORDER: ListKind[] = ["deploy", "review", "mine"];
+const HOST_SEPARATOR = " · ";
 
 /**
  * A key that switches its deck back to the profile it came from.
- * It names the list of the slot keys on its deck.
+ * It names the list of the slot keys on its deck, and the host when that list shows one of two set-up accounts.
  */
 @action({ UUID: BACK_ACTION_UUID })
 export class BackAction extends SingletonAction<KeySettings> implements StatusView {
@@ -42,9 +45,9 @@ export class BackAction extends SingletonAction<KeySettings> implements StatusVi
     await warnOnFailure(answerPropertyInspector(ev.payload, this.status), "Answering the settings page");
   }
 
-  // A Back key needs no data, so it does not make the plugin poll GitHub.
-  hasVisibleKeys(): boolean {
-    return false;
+  // A Back key needs no data, so it does not make the plugin poll a host.
+  shownChoices(): AccountChoice[] {
+    return [];
   }
 
   isAnimating(): boolean {
@@ -61,6 +64,9 @@ export class BackAction extends SingletonAction<KeySettings> implements StatusVi
 
   private labelOf(deviceId: string): string | null {
     const list = LABEL_ORDER.find((kind) => this.slots[kind].hasKeysOn(deviceId));
-    return list === undefined ? null : LIST_LABELS[list];
+    if (list === undefined) return null;
+    const choice = this.slots[list].accountOn(deviceId);
+    const isOneOfTwoHosts = choice !== null && choice !== "all" && this.status.hasBothAccounts();
+    return isOneOfTwoHosts ? LIST_LABELS[list] + HOST_SEPARATOR + HOST_NAMES[choice] : LIST_LABELS[list];
   }
 }

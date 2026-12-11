@@ -1,6 +1,8 @@
+import type { Host } from "../../prs/pull-request";
 import type { CountKind, SummaryPipeline } from "../../prs/summary";
 import {
   BEHIND_AREA,
+  BITBUCKET_BLUE,
   BLACK,
   CONFLICTS,
   CONFLICTS_TEXT,
@@ -260,17 +262,32 @@ const CAP_WIDTH = 28;
 const CAP_MARK_X = 130;
 const CAP_MARK_SIZE = 16;
 
-export function bandLabels(name: string, count: string | null): string {
+// The cap marks the one host that a key counts. Bitbucket has a colour and no logo.
+function bandCap(cap: Host | null): string {
+  switch (cap) {
+    case "github":
+      return (
+        rect(CAP_LEFT, 0, CAP_WIDTH, BAND_HEIGHT, BLACK, { fillOpacity: SCRIM_OPACITY }) +
+        githubMark(CAP_MARK_X, BAND_HEIGHT / 2, CAP_MARK_SIZE, WHITE)
+      );
+    case "bitbucket":
+      return rect(CAP_LEFT, 0, CAP_WIDTH, BAND_HEIGHT, BITBUCKET_BLUE);
+    case null:
+      return "";
+  }
+}
+
+export function bandLabels(name: string, cap: Host | null, count: string | null): string {
   return (
     text(name, BAND_NAME_X, BAND_BASELINE, BAND_TEXT_SIZE, WHITE) +
     (count ? text(count, BAND_COUNT_RIGHT, BAND_BASELINE, BAND_TEXT_SIZE, WHITE, "end") : "") +
-    rect(CAP_LEFT, 0, CAP_WIDTH, BAND_HEIGHT, BLACK, { fillOpacity: SCRIM_OPACITY }) +
-    githubMark(CAP_MARK_X, BAND_HEIGHT / 2, CAP_MARK_SIZE, WHITE)
+    bandCap(cap)
   );
 }
 
 export function headerBand(
   name: string,
+  cap: Host | null,
   pipeline: SummaryPipeline | "neutral",
   share: number,
   frame: number,
@@ -296,7 +313,7 @@ export function headerBand(
       fill = rect(0, 0, KEY_WIDTH, BAND_HEIGHT, NO_CHECKS);
       break;
   }
-  return fill + bandLabels(name, count);
+  return fill + bandLabels(name, cap, count);
 }
 
 type Chip = { kind: FaceKind; content: string; isLoud: boolean; hasIcon: boolean };

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import {
   renderBack,
   renderEmptySlot,
+  renderHostNotice,
   type JiraWindowKind,
   renderJiraWindow,
   renderNoData,
@@ -14,7 +15,7 @@ import { type PrKeyView, renderPrKey } from "../src/face/pr-face";
 import { DEFAULT_SUMMARY_STYLES, renderSummary, type SummaryData, type SummaryStyle } from "../src/face/summary/index";
 import { KEY_SIZE } from "../src/face/svg";
 import { FRAME_MS } from "../src/frame-timer";
-import type { PullRequest } from "../src/github/types";
+import { HOST_NAMES, type Host, type PullRequest } from "../src/prs/pull-request";
 import { deployList } from "../src/prs/deploy";
 import { finishedShareOf, leadOf, type Pipeline, pipelineOf, problemOf, type Review, reviewOf } from "../src/prs/derive";
 import { type SlotContent, slotContents } from "../src/prs/slots";
@@ -22,6 +23,9 @@ import { summarizeDeploy, summarizeMine, summarizeReview } from "../src/prs/summ
 
 const OUTPUT_DIRECTORY = fileURLToPath(new URL("../docs/images/", import.meta.url));
 const FRAME = 0;
+// The images show the keys of a user with a GitHub account.
+const README_CAP: Host = "github";
+const README_HOST_NAME = HOST_NAMES[README_CAP];
 const FONT = "Segoe UI, Helvetica, Arial, sans-serif";
 const DECK_COLOR = "#0c0c0d";
 const CAPTION_COLOR = "#c4c4ca";
@@ -145,7 +149,7 @@ type Deck = { columns: number; rows: number };
 
 const MK2: Deck = { columns: 5, rows: 3 };
 const NEO: Deck = { columns: 4, rows: 2 };
-// The labels of the Back key in the PR Vitals and PR Deploy profiles.
+// The labels of the Back key in the list profiles of My PRs and Deploy.
 const MY_PRS_BACK = "my PRs";
 const DEPLOY_BACK = "deploy";
 
@@ -154,10 +158,12 @@ const REPO_COLORS: Record<string, string> = {
   "billing-api": "#f4a261",
   "mobile-app": "#80ed99",
   "docs-site": "#d6a4ff",
+  billing: "#f4a261",
+  webshop: "#4cc9f0",
 };
 const PROBLEMS: Partial<Record<Review, string>> = { behind: "behind main", conflicts: "conflicts", changes: "changes asked" };
 
-// A notice replaces the review problem.
+// A notice replaces the review problem. A host gives the key the chip of a list of all accounts.
 type Sample = {
   ticket?: string;
   number?: number;
@@ -169,10 +175,11 @@ type Sample = {
   isTicketResolved?: boolean;
   isPulsing?: boolean;
   notice?: string;
+  host?: Host;
 };
 
 function prKeyAt(sample: Sample, frame: number): string {
-  const { ticket, number, title, repo, pipeline, review, share = 0.5, isTicketResolved = false, isPulsing = false, notice } = sample;
+  const { ticket, number, title, repo, pipeline, review, share = 0.5, isTicketResolved = false, isPulsing = false, notice, host } = sample;
   const view: PrKeyView = {
     label: ticket ?? `#${number}`,
     isTicketResolved,
@@ -184,6 +191,7 @@ function prKeyAt(sample: Sample, frame: number): string {
     repo,
     repoColor: REPO_COLORS[repo],
     problem: notice ?? PROBLEMS[review] ?? null,
+    hostChip: host ?? null,
   };
   return renderPrKey(view, frame);
 }
@@ -462,23 +470,24 @@ function problemsImage(): string {
     {
       heading: "Token problems (the first key)",
       keys: [
-        [renderTokenFace("missing"), "No token|press to make one"],
-        [renderTokenFace("expired"), "Token expired|press to make a new one"],
-        [renderTokenFace("sso"), "Token needs SSO|press to authorise it"],
-        [renderTokenFace("noAccess"), "Token has no access|press to make a new one"],
+        [renderTokenFace("missing", null), "No token|press to make one"],
+        [renderTokenFace("expired", null), "Token expired|press to make a new one"],
+        [renderTokenFace("sso", null), "Token needs SSO|press to authorise it"],
+        [renderTokenFace("noAccess", null), "Token has no access|press to make a new one"],
       ],
     },
   ]);
 }
 
 const SAMPLE_PR: PullRequest = {
+  host: "github",
   number: 1,
   title: "Sample pull request",
   url: "https://github.com/example/web-shop/pull/1",
   createdAt: "2026-11-24T10:00:00Z",
   isDraft: false,
-  headRefName: "sample",
-  baseRefName: "main",
+  sourceBranch: "sample",
+  destinationBranch: "main",
   reviewDecision: "REVIEW_REQUIRED",
   mergeStateStatus: "CLEAN",
   repository: "web-shop",
@@ -620,7 +629,7 @@ function summaryImage(groups: SummaryGroup[]): string {
       content +=
         label(state.name, [center, SHEET_MARGIN + STATE_NAME_BASELINE], HEADING, "middle") +
         caption(state.caption, [center, SHEET_MARGIN + STATE_CAPTION_TOP]) +
-        SUMMARY_STYLE_ROWS.map(({ style }, row) => placeKey(renderSummary(state.data, style, FRAME), [x, rowTop(row)])).join("");
+        SUMMARY_STYLE_ROWS.map(({ style }, row) => placeKey(renderSummary(state.data, style, FRAME, README_CAP), [x, rowTop(row)])).join("");
     });
     left += group.states.length * SUMMARY_PITCH + STATE_GROUP_GAP;
   }
@@ -639,16 +648,50 @@ const APPROVED_SAMPLES: Sample[] = [
 ];
 const MORE_APPROVED_PRS = 2;
 
+// The pull requests of a list of all accounts, with the names of the test fixtures.
+const MIXED_SAMPLES: Sample[] = [
+  { host: "github", ticket: "ABC-20415", title: "Profile page: avatar upload", repo: "billing", pipeline: "passed", review: "approved" },
+  { host: "bitbucket", ticket: "XYZ-77", title: "Saved cards in the checkout", repo: "webshop", pipeline: "running", review: "review", share: 0.6 },
+  { host: "bitbucket", ticket: "XYZ-417", title: "Search result sorting", repo: "webshop", pipeline: "passed", review: "conflicts" },
+];
+
+// The marks of the host: the cap of a summary key, and the chip of a pull request key in a list of all accounts.
+function accountsImage(): string {
+  const githubPrs = mine([...samplePrs(1, FAILED_CHECKS), ...samplePrs(2, RUNNING_CHECKS), ...samplePrs(4, PASSED_CHECKS)]);
+  const bitbucketPrs = mine([...samplePrs(3, PASSED_CHECKS), ...samplePrs(1, { ...PASSED_CHECKS, ...WITH_CONFLICTS })]);
+  const approvedPrs = deploy([...samplePrs(2, { ...APPROVED, ...PASSED_CHECKS }), ...samplePrs(1, { ...APPROVED, ...PASSED_CHECKS, ...BEHIND_BASE })]);
+  const [githubReady, bitbucketRunning, bitbucketConflicts] = MIXED_SAMPLES;
+  return sheet([
+    {
+      heading: "Summary keys (the cap names the account)",
+      keys: [
+        [renderSummary(githubPrs, DEFAULT_SUMMARY_STYLES.mine, FRAME, "github"), "My PRs on GitHub|GitHub mark"],
+        [renderSummary(bitbucketPrs, DEFAULT_SUMMARY_STYLES.mine, FRAME, "bitbucket"), "My PRs on Bitbucket|blue cap"],
+        [renderSummary(approvedPrs, DEFAULT_SUMMARY_STYLES.deploy, FRAME, null), "Deploy, all accounts|no cap"],
+      ],
+    },
+    {
+      heading: "A list of all accounts (a chip names the host)",
+      keys: [
+        [prKey(githubReady), "GitHub PR|GH chip"],
+        [prKey(bitbucketRunning), "Bitbucket PR|BB chip"],
+        [blinkingKey(bitbucketConflicts), "With a problem|the chip stays"],
+        [renderHostNotice("Bitbucket", "token expired", true), "A host problem|on the last key"],
+      ],
+    },
+  ]);
+}
+
 type CaptionedDeck = { heading: string; keys: string[]; caption: string };
 
-// The PR Deploy profile on a Stream Deck Neo: with approved PRs, and with none.
+// The list profile of Deploy on a Stream Deck Neo: with approved PRs, and with none.
 function deployKeysImage(): string {
   const nothingApproved = [renderBack(DEPLOY_BACK), renderNothingApproved()];
   const freeSlots = NEO.columns * NEO.rows - nothingApproved.length;
   const decks: CaptionedDeck[] = [
     {
       heading: "Approved PRs",
-      keys: [renderBack(DEPLOY_BACK), ...APPROVED_SAMPLES.map(prKey), renderOverflow(MORE_APPROVED_PRS)],
+      keys: [renderBack(DEPLOY_BACK), ...APPROVED_SAMPLES.map(prKey), renderOverflow(MORE_APPROVED_PRS, README_HOST_NAME)],
       caption: "Ready PRs come first.|Then the blocked ones.",
     },
     {
@@ -695,7 +738,7 @@ function pullRequestOf({ title, repo, number, pipeline, review, finishedChecks }
 }
 
 const BOARD_PRS = BOARD.map(pullRequestOf);
-const BOARD_DEPLOY_PRS = deployList(BOARD_PRS, () => SAMPLE_PR.baseRefName);
+const BOARD_DEPLOY_PRS = deployList(BOARD_PRS, () => SAMPLE_PR.destinationBranch);
 
 // The same steps as PrStatus.viewOf. A key and the counts come from the same pull request, so they agree.
 function boardKey(pr: PullRequest, frame: number): string {
@@ -711,13 +754,14 @@ function boardKey(pr: PullRequest, frame: number): string {
     repo: pr.repository,
     repoColor: REPO_COLORS[pr.repository],
     problem: problemOf(pr),
+    hostChip: null,
   };
   return renderPrKey(view, frame);
 }
 
 function slotFace(content: SlotContent, frame: number): string {
   if (content.kind === "pr") return boardKey(content.pr, frame);
-  if (content.kind === "overflow") return renderOverflow(content.count);
+  if (content.kind === "overflow") return renderOverflow(content.count, README_HOST_NAME);
   return renderEmptySlot();
 }
 
@@ -745,8 +789,8 @@ function overviewImage(): string {
   const deployCenter = deployLeft + deckSpan(NEO.columns) / 2;
   const mineCenter = mineLeft + deckSpan(MK2.columns) / 2;
   const summaryKeys = [
-    renderSummary(deploy(BOARD_DEPLOY_PRS), DEFAULT_SUMMARY_STYLES.deploy, FRAME),
-    renderSummary(mine(BOARD_PRS), DEFAULT_SUMMARY_STYLES.mine, FRAME),
+    renderSummary(deploy(BOARD_DEPLOY_PRS), DEFAULT_SUMMARY_STYLES.deploy, FRAME, README_CAP),
+    renderSummary(mine(BOARD_PRS), DEFAULT_SUMMARY_STYLES.mine, FRAME, README_CAP),
   ];
   const summaryWidth = spanOf(summaryKeys.length);
   const summaryLeft = Math.round((deployCenter + mineCenter - summaryWidth) / 2);
@@ -780,8 +824,8 @@ type AnimationFrame = Map<string, string>;
 
 const TOUR_HEADINGS: Record<TourView, string> = {
   profile: "Your own profile",
-  mine: "The PR Vitals profile",
-  deploy: "The PR Deploy profile",
+  mine: "The PR Vitals - My PRs profile",
+  deploy: "The PR Vitals - Deploy profile",
 };
 const BACK_KEY = 0;
 // The key of the second pull request of the board. That pull request has a ticket.
@@ -818,8 +862,8 @@ function blankKey(): string {
 function tourKeys({ view, jiraSeconds }: TourStep, frame: number): string[] {
   if (view === "profile") {
     const keys = Array.from({ length: MK2.columns * MK2.rows }, blankKey);
-    keys[MY_PRS_KEY] = renderSummary(mine(BOARD_PRS), DEFAULT_SUMMARY_STYLES.mine, frame);
-    keys[DEPLOY_KEY] = renderSummary(deploy(BOARD_DEPLOY_PRS), DEFAULT_SUMMARY_STYLES.deploy, frame);
+    keys[MY_PRS_KEY] = renderSummary(mine(BOARD_PRS), DEFAULT_SUMMARY_STYLES.mine, frame, README_CAP);
+    keys[DEPLOY_KEY] = renderSummary(deploy(BOARD_DEPLOY_PRS), DEFAULT_SUMMARY_STYLES.deploy, frame, README_CAP);
     return keys;
   }
   const keys =
@@ -955,3 +999,4 @@ write("problems.svg", problemsImage());
 write("summary-styles.svg", summaryImage(README_SUMMARY_GROUPS));
 write("summary-states.svg", summaryImage(SUMMARY_GROUPS));
 write("deploy-keys.svg", deployKeysImage());
+write("accounts.svg", accountsImage());

@@ -1,15 +1,16 @@
 // The settings page of every key: three tabs (This key, All keys and Account) and the footer.
 // The plugin sends the account view (see AccountView in src/property-inspector.ts) and the example key faces.
-// The data attributes of <body> name the product.
+// The data attributes of <body> hold the prefix of the action ids and the address of the docs.
 {
   const { streamDeckClient, useGlobalSettings } = SDPIComponents;
-  const { product: PRODUCT, actionPrefix: ACTION_PREFIX, docsUrl: DOCS_URL } = document.body.dataset;
+  const { actionPrefix: ACTION_PREFIX, docsUrl: DOCS_URL } = document.body.dataset;
   const STYLES = [
     { value: "scoreboard", label: "Scoreboard" },
     { value: "signal", label: "Signal" },
     { value: "ledger", label: "Ledger" },
   ];
   const LISTS = ["mine", "deploy", "review"];
+  const FOLLOW = "follow";
   const JIRA_REFUSALS = {
     noEmail: "Jira needs the email of your Atlassian account. Type it below.",
     token: "Jira refused the token. Check the token and its scope read:jira-work, or the email below.",
@@ -19,10 +20,22 @@
   const tabs = document.querySelectorAll("[data-tab]");
   const panels = document.querySelectorAll("[data-panel]");
   const accountTab = document.querySelector('[data-tab="account"]');
-  const accountDot = element("account-dot");
-  const accountStatus = element("account-status");
-  const tokenStatus = element("token-status");
-  const tokenSteps = element("token-steps");
+  // The elements of each host, by the host of the account view. Their ids start with the host.
+  const hostParts = Object.fromEntries(
+    ["github", "bitbucket"].map((host) => [
+      host,
+      {
+        tokenStatus: element(`${host}-token-status`),
+        tokenSteps: element(`${host}-token-steps`),
+        sourcesHeading: element(`${host}-sources-heading`),
+        sources: element(`${host}-sources`),
+        accountLine: element(`${host}-account`),
+        accountDot: element(`${host}-account-dot`),
+        accountStatus: element(`${host}-account-status`),
+      },
+    ]),
+  );
+  const noAccount = element("no-account");
   const jiraPart = element("jira-part");
   const siteLine = element("site-line");
   const siteText = element("site-text");
@@ -33,10 +46,12 @@
   const jiraHelp = element("jira-help");
   const emailPart = element("email-part");
   const sourcesPart = element("sources-part");
-  const sources = element("sources");
   const colorsPart = element("colors-part");
   const repoColors = element("repo-colors");
   const keysEmpty = element("keys-empty");
+  const accountChoices = document.querySelectorAll("[data-account-choice]");
+  const slotAccount = element("slot-account");
+  const followHint = element("follow-hint");
   const build = element("build");
 
   let isTabChosen = false;
@@ -89,33 +104,44 @@
     keysEmpty.hidden = !sourcesPart.hidden || !colorsPart.hidden;
   }
 
-  // The footer line: who is connected and when the keys last changed.
-  function showFooter(view) {
-    const { token } = view;
+  // The footer: one line for each host with a token, or a line that asks for a token.
+  function showFooter(hostViews) {
+    const setUpViews = hostViews.filter((view) => view.token.kind !== "noToken");
+    // With one account, the line reads as in the plugin of that host.
+    const isHostNamed = setUpViews.length > 1;
+    noAccount.hidden = setUpViews.length > 0;
+    for (const view of hostViews) hostParts[view.host].accountLine.hidden = !setUpViews.includes(view);
+    for (const view of setUpViews) showAccountLine(view, isHostNamed);
+  }
+
+  // A footer line: who is connected and when the keys last changed.
+  function showAccountLine(view, isHostNamed) {
+    const { token, name } = view;
+    const { accountDot, accountStatus } = hostParts[view.host];
     accountDot.className = "account-dot";
     if (token.kind === "connected") {
       accountDot.classList.add("good");
       const updated =
         view.updatedMs === null ? "waiting for your PRs" : `updated ${timeOf(view.updatedMs)} · every ${intervalOf(view.pollIntervalMs)}`;
-      accountStatus.textContent = `${token.name} · ${updated}`;
-    } else if (token.kind === "noToken") {
-      accountStatus.textContent = `Add your ${PRODUCT} token`;
+      accountStatus.textContent = isHostNamed ? `${name} · ${token.name} · ${updated}` : `${token.name} · ${updated}`;
     } else if (token.kind === "checking") {
-      accountStatus.textContent = "Checking the token...";
+      accountStatus.textContent = isHostNamed ? `Checking the ${name} token...` : "Checking the token...";
     } else {
       accountDot.classList.add("warning");
-      accountStatus.textContent = token.kind === "refused" ? `${PRODUCT} refused the token` : `${PRODUCT} did not answer`;
+      accountStatus.textContent = token.kind === "refused" ? `${name} refused the token` : `${name} did not answer`;
     }
   }
 
-  function showToken(token) {
+  function showToken(view) {
+    const { token, name } = view;
+    const { tokenStatus, tokenSteps } = hostParts[view.host];
     tokenSteps.hidden = token.kind !== "noToken" && token.kind !== "refused";
     if (token.kind === "connected") {
       showHint(tokenStatus, token.email === null ? token.name : `${token.name} · ${token.email}`, "good");
     } else if (token.kind === "refused") {
       showHint(tokenStatus, token.message, "warning");
     } else if (token.kind === "unreachable") {
-      showHint(tokenStatus, `${PRODUCT} did not answer. The plugin tries again later.`, "warning");
+      showHint(tokenStatus, `${name} did not answer. The plugin tries again later.`, "warning");
     } else if (token.kind === "checking") {
       showHint(tokenStatus, "Checking...");
     } else {
@@ -169,40 +195,56 @@
     emailPart.hidden = !isJiraRefused && !isEmailTyped;
   }
 
-  function showSources(options) {
-    sourcesPart.hidden = options.length < 2;
+  // The options of both hosts. Each host has a heading while both hosts have options.
+  function showSources(hostViews) {
+    const optionCount = hostViews.reduce((count, view) => count + view.sources.length, 0);
+    const isHostNamed = hostViews.every((view) => view.sources.length > 0);
+    sourcesPart.hidden = optionCount < 2;
     showKeysEmpty();
-    showChips(sources, options, (option) => {
-      const chip = document.createElement("label");
-      chip.className = "chip";
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.checked = option.isShown;
-      input.addEventListener("change", () => {
-        option.isShown = input.checked;
-        shownChips.set(sources, JSON.stringify(options));
-        streamDeckClient.send("sendToPlugin", { event: "setSourceShown", id: option.id, isShown: input.checked });
+    for (const view of hostViews) {
+      const { sourcesHeading, sources } = hostParts[view.host];
+      sourcesHeading.hidden = !isHostNamed;
+      showChips(sources, view.sources, (option) => {
+        const chip = document.createElement("label");
+        chip.className = "chip";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = option.isShown;
+        input.addEventListener("change", () => {
+          option.isShown = input.checked;
+          shownChips.set(sources, JSON.stringify(view.sources));
+          streamDeckClient.send("sendToPlugin", { event: "setSourceShown", host: view.host, id: option.id, isShown: input.checked });
+        });
+        chip.append(input, option.label);
+        return chip;
       });
-      chip.append(input, option.label);
-      return chip;
-    });
+    }
   }
 
-  // Without a working token the page opens on the Account tab, because the token is all that the page needs then.
-  // A dot on the tab tells about a problem there.
+  // While no token works and none is being checked, the page opens on the Account tab, because a token is all that
+  // the page needs then. A dot on the tab tells that there is no token yet, or about a problem of a token or of Jira.
   function showAccount(view) {
-    const isConnected = view.token.kind === "connected";
+    const hostViews = view.hosts;
+    const setUpHostCount = hostViews.filter(({ token }) => token.kind !== "noToken").length;
+    const isConnected = hostViews.some(({ token }) => token.kind === "connected");
+    const isChecking = hostViews.some(({ token }) => token.kind === "checking");
+    const hasTokenProblem = hostViews.some(({ token }) => token.kind === "refused" || token.kind === "unreachable");
     isJiraRefused = view.jira.kind === "refused";
-    const hasTokenProblem = !isConnected && view.token.kind !== "checking";
-    if (hasTokenProblem && !isTabChosen) selectTab("account");
-    accountTab.classList.toggle("warning", hasTokenProblem || isJiraRefused);
-    showFooter(view);
-    showToken(view.token);
+    if (!isConnected && !isChecking && !isTabChosen) selectTab("account");
+    accountTab.classList.toggle("warning", setUpHostCount === 0 || hasTokenProblem || isJiraRefused);
+    // The account choice of a key shows only while both accounts are set up.
+    for (const part of accountChoices) part.hidden = setUpHostCount < hostViews.length;
+    showFooter(hostViews);
+    for (const hostView of hostViews) showToken(hostView);
     jiraPart.hidden = !isConnected;
     showSite(view.jira);
     showJiraToken(view);
     showEmailField();
-    showSources(view.sources);
+    showSources(hostViews);
+  }
+
+  function showFollowHint() {
+    followHint.hidden = slotAccount.value !== FOLLOW;
   }
 
   function showSettings(settings) {
@@ -288,6 +330,9 @@
     });
   }
 
+  // sdpi-components sends "valuechange" for a click and for the saved value of the key.
+  slotAccount.addEventListener("valuechange", showFollowHint);
+
   siteChange.addEventListener("click", () => {
     isSiteFieldWanted = true;
     siteField.hidden = false;
@@ -295,8 +340,10 @@
     siteField.querySelector("sdpi-textfield")?.focus();
   });
 
-  // The plugin holds the address of the token page, so the plugin opens it.
-  element("token-page").addEventListener("click", () => streamDeckClient.send("sendToPlugin", { event: "openTokenPage" }));
+  // The plugin holds the address of the token page of each host, so the plugin opens it.
+  for (const button of document.querySelectorAll("[data-token-page]")) {
+    button.addEventListener("click", () => streamDeckClient.send("sendToPlugin", { event: "openTokenPage", host: button.dataset.tokenPage }));
+  }
 
   // A link would open inside the settings page, so Stream Deck opens it in the browser.
   for (const link of document.querySelectorAll("[data-doc], [data-url]")) {

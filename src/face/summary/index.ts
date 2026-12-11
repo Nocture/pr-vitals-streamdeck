@@ -1,4 +1,5 @@
 import type { ListKind } from "../../profiles";
+import type { Host } from "../../prs/pull-request";
 import type { DeploySummary, MySummary, ReviewSummary } from "../../prs/summary";
 import { keySvg } from "../svg";
 import { ledgerDeploy, ledgerMine, ledgerReview } from "./ledger";
@@ -24,15 +25,16 @@ const FACES = {
   ledger: { mine: ledgerMine, deploy: ledgerDeploy, review: ledgerReview },
 };
 
-export function renderSummary(data: SummaryData, style: SummaryStyle, frame: number): string {
+// cap: the one host that the key counts, or null when it counts two hosts or none.
+export function renderSummary(data: SummaryData, style: SummaryStyle, frame: number, cap: Host | null): string {
   const faces = FACES[style];
   switch (data.kind) {
     case "mine":
-      return keySvg(faces.mine(data.summary, frame));
+      return keySvg(faces.mine(data.summary, frame, cap));
     case "deploy":
-      return keySvg(faces.deploy(data.summary, frame));
+      return keySvg(faces.deploy(data.summary, frame, cap));
     case "review":
-      return keySvg(faces.review(data.summary, frame));
+      return keySvg(faces.review(data.summary, frame, cap));
   }
 }
 

@@ -1,9 +1,14 @@
+import type { TokenFace } from "../hosts/host-source";
 import { cutToWidth } from "./fit-text";
 import { DIM, JIRA_BLUE, NEUTRAL, OFF_WHITE, RUNNING_TEXT, SOFT, UNLIT, WHITE, ZERO_VALUE } from "./colors";
 import { circle, keySvg, KEY_SIZE, path, rect, text } from "./svg";
 
 const CENTER = KEY_SIZE / 2;
 const NOTICE_WIDTH = 116;
+const NOTICE_HEADING_BASELINE = 66;
+const NOTICE_TEXT_BASELINE = 90;
+const NOTICE_FIX_BASELINE = 114;
+const FIX_TEXT = "press to fix";
 const EMPTY_SLOT_BACKGROUND = "#141416";
 const EMPTY_SLOT_BORDER = "#2c2c2f";
 const NOTHING_TO_OPEN_BACKGROUND = "#232325";
@@ -25,13 +30,20 @@ export function renderEmptySlot(): string {
   return keySvg(EMPTY_SLOT_FRAME + centered("No PR", 78, 17, UNLIT));
 }
 
+function noticeLines(heading: string | null, notice: string): string {
+  const headingLine = heading === null ? "" : centered(heading, NOTICE_HEADING_BASELINE, 17, SOFT);
+  return headingLine + centered(cutToWidth(notice, NOTICE_WIDTH, 14), NOTICE_TEXT_BASELINE, 14, RUNNING_TEXT);
+}
+
 // The notice says why there is no data, for example "offline" or "paused to 14:05".
 export function renderNoData(notice: string): string {
-  return keySvg(
-    EMPTY_SLOT_FRAME +
-      centered("No data", 66, 17, SOFT) +
-      centered(cutToWidth(notice, NOTICE_WIDTH, 14), 90, 14, RUNNING_TEXT),
-  );
+  return keySvg(EMPTY_SLOT_FRAME + noticeLines("No data", notice));
+}
+
+// The last key of a slot group, for a host with a notice, for example "Bitbucket" and "loading".
+export function renderHostNotice(hostName: string | null, text: string, canFix: boolean): string {
+  const fixLine = canFix ? centered(FIX_TEXT, NOTICE_FIX_BASELINE, 13, DIM) : "";
+  return keySvg(EMPTY_SLOT_FRAME + noticeLines(hostName, text) + fixLine);
 }
 
 function mergeIcon(cx: number, cy: number, color: string): string {
@@ -59,13 +71,10 @@ export function renderNothingToReview(): string {
   );
 }
 
-export function renderOverflow(count: number): string {
-  return keySvg(
-    background(NEUTRAL) +
-      centered(`+${count}`, 72, 44, OFF_WHITE) +
-      centered("more PRs", 100, 18, SOFT) +
-      centered("on GitHub", 122, 15, DIM),
-  );
+// hostName: the host of all the counted pull requests, or null when they come from two hosts.
+export function renderOverflow(count: number, hostName: string | null): string {
+  const hostLine = hostName === null ? "" : centered(`on ${hostName}`, 122, 15, DIM);
+  return keySvg(background(NEUTRAL) + centered(`+${count}`, 72, 44, OFF_WHITE) + centered("more PRs", 100, 18, SOFT) + hostLine);
 }
 
 const BACK_CHEVRON = path("M83 38 L61 58 L83 78", { stroke: OFF_WHITE, strokeWidth: 8, isRound: true });
@@ -76,17 +85,23 @@ export function renderBack(label: string | null): string {
   return keySvg(background(NEUTRAL) + BACK_CHEVRON + centered("Back", 106, 20, OFF_WHITE) + labelLine);
 }
 
-export type TokenFace = "missing" | "expired" | "sso" | "noAccess";
+type TokenFaceLook = { keyColor: string; lines: [string, string]; hostLines: (hostName: string) => [string, string] };
 
-export const TOKEN_FACES: Record<TokenFace, { keyColor: string; lines: [string, string] }> = {
-  missing: { keyColor: SOFT, lines: ["Add a", "token"] },
-  expired: { keyColor: RUNNING_TEXT, lines: ["Token", "expired"] },
-  sso: { keyColor: RUNNING_TEXT, lines: ["Token", "needs SSO"] },
-  noAccess: { keyColor: RUNNING_TEXT, lines: ["Token", "no access"] },
+export const TOKEN_FACES: Record<TokenFace, TokenFaceLook> = {
+  missing: { keyColor: SOFT, lines: ["Add a", "token"], hostLines: (hostName) => [`Add ${hostName}`, "token"] },
+  expired: { keyColor: RUNNING_TEXT, lines: ["Token", "expired"], hostLines: (hostName) => [hostName, "token expired"] },
+  sso: { keyColor: RUNNING_TEXT, lines: ["Token", "needs SSO"], hostLines: (hostName) => [hostName, "needs SSO"] },
+  noAccess: { keyColor: RUNNING_TEXT, lines: ["Token", "no access"], hostLines: (hostName) => [hostName, "no access"] },
 };
 
-export function renderTokenFace(face: TokenFace): string {
-  const { keyColor, lines } = TOKEN_FACES[face];
+export function tokenLines(face: TokenFace, hostName: string | null): [string, string] {
+  const look = TOKEN_FACES[face];
+  return hostName === null ? look.lines : look.hostLines(hostName);
+}
+
+export function renderTokenFace(face: TokenFace, hostName: string | null): string {
+  const { keyColor } = TOKEN_FACES[face];
+  const lines = tokenLines(face, hostName);
   const keyIcon =
     circle(52, 48, 13, "none", { stroke: keyColor, strokeWidth: 6 }) +
     `<path d="M65 48 H98 M88 48 V59 M97 48 V56" fill="none" stroke="${keyColor}" stroke-width="6" stroke-linecap="round"/>`;
@@ -95,7 +110,7 @@ export function renderTokenFace(face: TokenFace): string {
       keyIcon +
       centered(lines[0], 90, 20, OFF_WHITE) +
       centered(lines[1], 112, 20, OFF_WHITE) +
-      centered("press to fix", 133, 13, DIM),
+      centered(FIX_TEXT, 133, 13, DIM),
   );
 }
 

@@ -162,91 +162,91 @@
 	],
 	"Profiles": [
 		{
-			"Name": "profiles/PR Vitals XL",
+			"Name": "profiles/PR Vitals - My PRs XL",
 			"DeviceType": 2,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Deploy XL",
+			"Name": "profiles/PR Vitals - Deploy XL",
 			"DeviceType": 2,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Vitals MK2",
+			"Name": "profiles/PR Vitals - My PRs MK2",
 			"DeviceType": 0,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Vitals Mini",
+			"Name": "profiles/PR Vitals - My PRs Mini",
 			"DeviceType": 1,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Vitals Plus",
+			"Name": "profiles/PR Vitals - My PRs Plus",
 			"DeviceType": 7,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Vitals Neo",
+			"Name": "profiles/PR Vitals - My PRs Neo",
 			"DeviceType": 9,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Deploy MK2",
+			"Name": "profiles/PR Vitals - Deploy MK2",
 			"DeviceType": 0,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Deploy Mini",
+			"Name": "profiles/PR Vitals - Deploy Mini",
 			"DeviceType": 1,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Deploy Plus",
+			"Name": "profiles/PR Vitals - Deploy Plus",
 			"DeviceType": 7,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Deploy Neo",
+			"Name": "profiles/PR Vitals - Deploy Neo",
 			"DeviceType": 9,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Review XL",
+			"Name": "profiles/PR Vitals - Review XL",
 			"DeviceType": 2,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Review MK2",
+			"Name": "profiles/PR Vitals - Review MK2",
 			"DeviceType": 0,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Review Mini",
+			"Name": "profiles/PR Vitals - Review Mini",
 			"DeviceType": 1,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Review Plus",
+			"Name": "profiles/PR Vitals - Review Plus",
 			"DeviceType": 7,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false
 		},
 		{
-			"Name": "profiles/PR Review Neo",
+			"Name": "profiles/PR Vitals - Review Neo",
 			"DeviceType": 9,
 			"DontAutoSwitchWhenInstalled": true,
 			"AutoInstall": false

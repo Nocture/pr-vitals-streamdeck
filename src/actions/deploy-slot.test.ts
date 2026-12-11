@@ -1,12 +1,14 @@
-import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
-import type { KeyUpEvent, WillAppearEvent } from "@elgato/streamdeck";
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from "vitest";
+import type { KeyUpEvent } from "@elgato/streamdeck";
+import { hostsFetch, listBody } from "../bitbucket/test-support";
+import { TOKEN_PAGE_URL as BITBUCKET_TOKEN_PAGE_URL } from "../bitbucket/token-pages";
 import { SVG_DATA_PREFIX } from "../face/svg";
+import { APPROVED_PRS_URL } from "../github/pages";
 import { GITHUB_API_URL } from "../github/rest";
-import { POLL_INTERVAL_MS } from "../poller";
+import { POLL_INTERVAL_MS } from "../hosts/github-poller";
 import { APPEAR_SETTLE_MS, PrStatus } from "../pr-status";
-import { APPROVED_PRS_URL } from "../prs/slots";
 import type { KeySettings } from "../settings";
-import { createKey, type FakeKey, githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
+import { appear as sendWillAppear, createKey, type FakeKey, githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock, svgTexts } from "../test-support";
 import { DeploySlotAction } from "./deploy-slot";
 
 vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock);
@@ -14,6 +16,8 @@ vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).stre
 const { openUrl } = streamDeckMock.default.system;
 
 const SETTINGS = { githubToken: "ghp_test", jiraSite: "https://example.atlassian.net" };
+const BOTH_SETTINGS = { ...SETTINGS, bitbucketToken: "ATATT_test" };
+const BITBUCKET_UNAUTHORIZED = { type: "error", error: { message: "Token is invalid" } };
 const DEPLOY_SLOT_ID = "com.nocture.prvitals.deploy-slot";
 
 const behind = prNode({ reviewDecision: "APPROVED" });
@@ -58,10 +62,10 @@ function startPlugin(): Promise<void> {
   return status.start();
 }
 
-function appear(column: number): FakeKey {
-  const key = createKey({ deviceId: "deck-1", row: 0, column }, `column-${column}`, { manifestId: DEPLOY_SLOT_ID });
+function appear(column: number, settings: KeySettings = {}): FakeKey {
+  const key = createKey({ deviceId: "deck-1", row: 0, column }, `column-${column}`, { manifestId: DEPLOY_SLOT_ID, settings });
   stage.keys = [...stage.keys, key];
-  void slot.onWillAppear({ action: key } as unknown as WillAppearEvent<KeySettings>);
+  sendWillAppear(slot, key);
   return key;
 }
 
@@ -129,6 +133,48 @@ test("offline with nothing approved, the first key says there is no data", async
   fetchSpy.mockRejectedValue(new TypeError("fetch failed"));
   await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL_MS);
   expect(shown(first)).toEqual(["No data", "offline 2m"]);
+});
+
+test("with both tokens, an offline GitHub group with nothing approved says on its first key that there is no data, and has no notice key", async () => {
+  pullRequests = [inReview];
+  stage.globalSettings = BOTH_SETTINGS;
+  vi.stubGlobal("fetch", hostsFetch(fetchSpy, async () => json(200, listBody([]))));
+  await startPlugin();
+  const first = appear(0, { account: "github" });
+  const last = appear(1, { account: "github" });
+  await settle();
+  fetchSpy.mockRejectedValue(new TypeError("fetch failed"));
+  await vi.advanceTimersByTimeAsync(2 * POLL_INTERVAL_MS);
+  expect(shown(first)).toEqual(["No data", "offline 2m"]);
+  expect(shown(last)).toEqual(["No PR"]);
+});
+
+describe("both hosts, nothing approved on GitHub, and an expired Bitbucket token", () => {
+  beforeEach(() => {
+    pullRequests = [inReview];
+    stage.globalSettings = BOTH_SETTINGS;
+    vi.stubGlobal("fetch", hostsFetch(fetchSpy, async () => json(401, BITBUCKET_UNAUTHORIZED)));
+  });
+
+  test("the first key says nothing is approved, and the last key names Bitbucket and opens its token page", async () => {
+    await startPlugin();
+    const first = appear(0);
+    const next = appear(1);
+    const last = appear(2);
+    await settle();
+    expect(shown(first)).toEqual(["Nothing", "approved yet"]);
+    expect(shown(next)).toEqual(["No PR"]);
+    expect(shown(last)).toEqual(["Bitbucket", "token expired", "press to fix"]);
+    await press(last);
+    expect(openUrl).toHaveBeenCalledExactlyOnceWith(BITBUCKET_TOKEN_PAGE_URL);
+  });
+
+  test("a single key names Bitbucket and its problem", async () => {
+    await startPlugin();
+    const only = appear(0);
+    await settle();
+    expect(shown(only)).toEqual(["Bitbucket", "token expired", "press to fix"]);
+  });
 });
 
 test("the last key counts the approved PRs that do not fit and opens them", async () => {

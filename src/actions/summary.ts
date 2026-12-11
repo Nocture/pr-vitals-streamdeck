@@ -1,35 +1,36 @@
 import streamDeck, { action, SingletonAction } from "@elgato/streamdeck";
-import type { KeyAction, KeyUpEvent, SendToPluginEvent, WillAppearEvent } from "@elgato/streamdeck";
+import type { DidReceiveSettingsEvent, KeyAction, KeyUpEvent, SendToPluginEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
 import { KeyPainter } from "../face/key-painter";
-import type { TokenFace } from "../face/other-faces";
-import { renderSummaryLoading, renderSummaryStale, renderSummaryToken, type StaleNotice, SUMMARY_NAMES } from "../face/summary/connection";
+import { renderSummaryLoading, renderSummaryNotice, renderSummaryToken, type StaleNotice, SUMMARY_NAMES } from "../face/summary/connection";
 import { isSummaryAnimated, renderSummary, type SummaryData, type SummaryStyle, summaryStyleOf } from "../face/summary/index";
 import { keyImage } from "../face/svg";
-import type { PullRequest } from "../github/types";
+import type { TokenFace } from "../hosts/host-source";
+import type { Host, PullRequest } from "../prs/pull-request";
 import { warnOnFailure } from "../log";
-import type { PollIssue } from "../poller";
 import type { PrStatus, StatusView } from "../pr-status";
 import { bundledProfileOf, type ListKind, SUMMARY_ACTION_UUIDS } from "../profiles";
 import { answerPropertyInspector, type PropertyInspectorRequest } from "../property-inspector";
-import { formatClock, noticeOf } from "../prs/notices";
+import { type AccountChoice, hasOnlyOldData, type HostNotice } from "../prs/list-state";
+import { formatClock, noticeText } from "../prs/notices";
 import { summarizeDeploy, summarizeMine, summarizeReview } from "../prs/summary";
-import type { GlobalSettings, KeySettings } from "../settings";
-import { tokenPageOf } from "./slot-action";
+import { type GlobalSettings, keyAccountOf, type KeySettings } from "../settings";
 
-// A face with a notice is stale: the key shows it dimmed, with the notice below.
+// A notice shows in a strip below the face. A dimmed face shows only old data, so it stays still.
 type SummaryFace =
-  | { kind: "token"; face: TokenFace }
-  | { kind: "loading"; notice: StaleNotice | null }
-  | { kind: "summary"; data: SummaryData; notice: StaleNotice | null };
+  | { kind: "token"; host: Host | null; face: TokenFace }
+  | { kind: "loading"; notice: HostNotice | null }
+  | { kind: "summary"; data: SummaryData; notice: HostNotice | null; isDimmed: boolean };
 
 const STYLE_SETTINGS: Record<ListKind, keyof GlobalSettings> = { mine: "mineStyle", deploy: "deployStyle", review: "reviewStyle" };
 
 /**
- * A key that counts the pull requests of one list. Every key of the action shows the same face.
- * A press switches the deck to the bundled profile of the list.
+ * A key that counts the pull requests of one list, for the account choice of the key. A press saves the choice for
+ * the follow slots of the deck, then switches the deck to the bundled profile of the list.
  */
 abstract class SummaryAction extends SingletonAction<KeySettings> implements StatusView {
   protected abstract readonly kind: ListKind;
+  // The choice of each visible key, by key id, from the settings in its events.
+  private readonly choices = new Map<string, AccountChoice>();
   private readonly painter = new KeyPainter();
 
   constructor(private readonly status: PrStatus) {
@@ -39,20 +40,29 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
 
   override onWillAppear(ev: WillAppearEvent<KeySettings>): void {
     this.painter.forget(ev.action.id);
+    this.choices.set(ev.action.id, summaryChoiceOf(ev.payload.settings));
     this.status.keysChanged();
   }
 
-  override onWillDisappear(): void {
+  override onDidReceiveSettings(ev: DidReceiveSettingsEvent<KeySettings>): void {
+    this.choices.set(ev.action.id, summaryChoiceOf(ev.payload.settings));
+    this.status.keysChanged();
+  }
+
+  override onWillDisappear(ev: WillDisappearEvent<KeySettings>): void {
+    this.choices.delete(ev.action.id);
     this.status.keysChanged();
   }
 
   override async onKeyUp(ev: KeyUpEvent<KeySettings>): Promise<void> {
-    const face = this.face();
+    const choice = this.choiceOf(ev.action.id);
+    const face = this.face(choice);
     if (face.kind === "token") {
-      await warnOnFailure(streamDeck.system.openUrl(tokenPageOf(face.face)), "Opening the link");
+      await warnOnFailure(streamDeck.system.openUrl(this.status.tokenPageOf(face.host, face.face)), "Opening the link");
       return;
     }
     const { device } = ev.action;
+    this.status.rememberOpened(device.id, this.kind, choice);
     const profile = bundledProfileOf(this.kind, device.type);
     if (profile === null) {
       streamDeck.logger.info(`No bundled profile for device type ${device.type}`);
@@ -65,60 +75,66 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
     await warnOnFailure(answerPropertyInspector(ev.payload, this.status), "Answering the settings page");
   }
 
-  hasVisibleKeys(): boolean {
-    return this.keys().length > 0;
+  shownChoices(): AccountChoice[] {
+    return [...new Set(this.keys().map((key) => this.choiceOf(key.id)))];
   }
 
   isAnimating(): boolean {
-    if (!this.hasVisibleKeys()) return false;
-    const face = this.face();
-    switch (face.kind) {
-      case "token":
-        return false;
-      case "loading":
-        return face.notice === null;
-      case "summary":
-        return face.notice === null && isSummaryAnimated(face.data);
-    }
+    return this.keys().some((key) => isFaceAnimated(this.face(this.choiceOf(key.id))));
   }
 
   async redraw(): Promise<void> {
-    const keys = this.keys();
-    if (keys.length === 0) return;
-    const image = keyImage(this.render(this.face()));
-    for (const key of keys) await warnOnFailure(this.painter.paint(key, image), `Painting key ${key.id}`);
+    for (const key of this.keys()) {
+      const choice = this.choiceOf(key.id);
+      const image = keyImage(this.render(this.face(choice), choice));
+      await warnOnFailure(this.painter.paint(key, image), `Painting key ${key.id}`);
+    }
   }
 
   private get name(): string {
     return SUMMARY_NAMES[this.kind];
   }
 
-  private render(face: SummaryFace): string {
+  private choiceOf(keyId: string): AccountChoice {
+    return this.choices.get(keyId) ?? "all";
+  }
+
+  private render(face: SummaryFace, choice: AccountChoice): string {
+    const cap = this.status.capFor(choice);
     switch (face.kind) {
       case "token":
-        return renderSummaryToken(this.name, face.face);
+        return renderSummaryToken(this.name, face.face, this.status.hostNameOf(face.host, choice), cap);
       case "loading":
-        return this.drawn((frame) => renderSummaryLoading(this.name, frame), face.notice);
+        // A loading face with a notice is always dimmed.
+        return this.drawn((frame) => renderSummaryLoading(this.name, frame, cap), face.notice, true, choice);
       case "summary": {
         const style = this.style();
-        return this.drawn((frame) => renderSummary(face.data, style, frame), face.notice);
+        return this.drawn((frame) => renderSummary(face.data, style, frame, cap), face.notice, face.isDimmed, choice);
       }
     }
   }
 
-  // A stale face is drawn at frame 0, so that it stays still.
-  private drawn(draw: (frame: number) => string, notice: StaleNotice | null): string {
-    return notice === null ? draw(this.status.frame) : renderSummaryStale(draw(0), this.name, notice);
+  // A dimmed face is drawn at frame 0, so that it stays still.
+  private drawn(draw: (frame: number) => string, notice: HostNotice | null, isDimmed: boolean, choice: AccountChoice): string {
+    if (notice === null) return draw(this.status.frame);
+    const face = draw(isDimmed ? 0 : this.status.frame);
+    const hostName = this.status.hostNameOf(notice.host, choice);
+    return renderSummaryNotice(face, this.name, stripNoticeOf(notice), hostName, isDimmed, this.status.capFor(choice));
   }
 
-  // The token faces come from the PR snapshot. The Review key takes its pull requests from the review snapshot.
-  private face(): SummaryFace {
-    const { snapshot } = this.status;
-    if (snapshot.kind === "noToken") return { kind: "token", face: "missing" };
-    if (snapshot.kind === "tokenProblem") return { kind: "token", face: snapshot.problem };
-    const source = this.kind === "review" ? this.status.reviewSnapshot : snapshot;
-    if (source.kind === "waiting") return { kind: "loading", notice: staleNoticeOf(source.issue, null) };
-    return { kind: "summary", data: this.summaryOf(source.prs), notice: staleNoticeOf(source.issue, source.updatedMs) };
+  // A key shows the first notice.
+  private face(choice: AccountChoice): SummaryFace {
+    const state = this.status.listState(this.kind, choice);
+    switch (state.kind) {
+      case "token":
+        return { kind: "token", host: state.host, face: state.face };
+      case "waiting":
+        return { kind: "loading", notice: state.notice };
+      case "ready": {
+        const isDimmed = hasOnlyOldData(state.notices, this.status.hostsOf(choice));
+        return { kind: "summary", data: this.summaryOf(state.prs), notice: state.notices[0] ?? null, isDimmed };
+      }
+    }
   }
 
   private summaryOf(prs: PullRequest[]): SummaryData {
@@ -126,7 +142,7 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
       case "mine":
         return { kind: "mine", summary: summarizeMine(prs) };
       case "deploy":
-        return { kind: "deploy", summary: summarizeDeploy(this.status.deployPrs()) };
+        return { kind: "deploy", summary: summarizeDeploy(prs) };
       case "review":
         return { kind: "review", summary: summarizeReview(prs) };
     }
@@ -145,10 +161,27 @@ abstract class SummaryAction extends SingletonAction<KeySettings> implements Sta
   }
 }
 
-function staleNoticeOf(issue: PollIssue | null, updatedMs: number | null): StaleNotice | null {
-  if (issue?.kind === "rateLimited") return { kind: "paused", untilText: `until ${formatClock(issue.untilMs)}` };
-  const text = noticeOf(issue, updatedMs, Date.now());
-  return text === null ? null : { kind: "offline", text };
+// A summary key never follows, so "follow" counts as all accounts.
+function summaryChoiceOf(settings: KeySettings): AccountChoice {
+  const account = keyAccountOf(settings);
+  return account === "follow" ? "all" : account;
+}
+
+function isFaceAnimated(face: SummaryFace): boolean {
+  switch (face.kind) {
+    case "token":
+      return false;
+    case "loading":
+      return face.notice === null;
+    case "summary":
+      return !face.isDimmed && isSummaryAnimated(face.data);
+  }
+}
+
+// The strip shows a pause with its sign and the end of the pause, as the strip of one host always did.
+function stripNoticeOf(notice: HostNotice): StaleNotice {
+  if (notice.kind === "paused") return { kind: "paused", untilText: `until ${formatClock(notice.untilMs)}` };
+  return { kind: "text", text: noticeText(notice, Date.now()) };
 }
 
 @action({ UUID: SUMMARY_ACTION_UUIDS.mine })

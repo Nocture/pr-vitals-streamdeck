@@ -5,7 +5,7 @@
   <link rel="stylesheet" href="settings.css" />
   <script src="sdpi-components.js"></script>
 </head>
-<body data-product="GitHub" data-action-prefix="com.nocture.prvitals."
+<body data-action-prefix="com.nocture.prvitals."
   data-docs-url="https://github.com/Nocture/pr-vitals-streamdeck/blob/main/docs/">
   <!-- Every key opens this page. settings.js shows the parts whose data-for names the key's action. -->
   <div class="tabs">
@@ -49,6 +49,31 @@
         <p><b>Press</b>Switches the deck back to the profile that you came from.</p>
       </div>
     </div>
+    <!-- A slot has a fourth choice, so the slots have their own radio. Both radios save the key setting "account". -->
+    <section data-for="summary-mine summary-deploy summary-review" hidden>
+      <div data-account-choice hidden>
+        <h2 class="section">Account</h2>
+        <sdpi-radio setting="account" default="all">
+          <option value="all">All accounts</option>
+          <option value="github">GitHub</option>
+          <option value="bitbucket">Bitbucket</option>
+        </sdpi-radio>
+        <p class="hint">A press opens the list for this account.</p>
+      </div>
+    </section>
+    <section data-for="pr-slot deploy-slot review-slot" hidden>
+      <div data-account-choice hidden>
+        <h2 class="section">Account</h2>
+        <sdpi-radio id="slot-account" setting="account" default="all">
+          <option value="all">All accounts</option>
+          <option value="github">GitHub</option>
+          <option value="bitbucket">Bitbucket</option>
+          <option value="follow">The key that opened this list</option>
+        </sdpi-radio>
+        <p id="follow-hint" class="hint" hidden>This key is part of a list. It shows the account of the key that opened
+          the list.</p>
+      </div>
+    </section>
     <section data-for="summary-mine" hidden>
       <h2 class="section">Style</h2>
       <div class="styles" data-styles="mine"></div>
@@ -64,11 +89,14 @@
   </div>
 
   <div data-panel="keys" hidden>
-    <p id="keys-empty" class="hint" hidden>Nothing to set yet. <b>Show PRs from</b> shows once the token works.
-      <b>Repo colours</b> show after your first pull requests.</p>
+    <p id="keys-empty" class="hint" hidden>Nothing to set yet. <b>Show PRs from</b> shows with two or more owners or
+      workspaces. <b>Repo colours</b> show after your first pull requests.</p>
     <div id="sources-part" hidden>
       <h2 class="section">Show PRs from</h2>
-      <div id="sources" class="chips"></div>
+      <h3 id="github-sources-heading" class="source-heading" hidden>GitHub</h3>
+      <div id="github-sources" class="chips"></div>
+      <h3 id="bitbucket-sources-heading" class="source-heading" hidden>Bitbucket</h3>
+      <div id="bitbucket-sources" class="chips"></div>
     </div>
     <div id="colors-part" hidden>
       <h2 class="section">Repo colours</h2>
@@ -81,9 +109,9 @@
     <h2 class="section">GitHub</h2>
     <sdpi-item label="Token">
       <sdpi-password setting="githubToken" global></sdpi-password>
-      <p id="token-status" class="hint" hidden></p>
+      <p id="github-token-status" class="hint" hidden></p>
     </sdpi-item>
-    <div id="token-steps" hidden>
+    <div id="github-token-steps" hidden>
       <ol class="steps">
         <li>Open the token page. It selects the scopes <b>repo</b>, <b>read:org</b> and <b>user:email</b>. Press
           <b>Generate token</b>.</li>
@@ -91,9 +119,24 @@
           list.</li>
         <li>Paste the token above. The plugin checks it at once.</li>
       </ol>
-      <p class="hint"><button type="button" id="token-page" class="link">Open the token page</button> ·
+      <p class="hint"><button type="button" class="link" data-token-page="github">Open the token page</button> ·
         <button type="button" class="link" data-url="https://github.com/settings/tokens">Token list</button> ·
         <button type="button" class="link" data-doc="tokens.md#the-github-token">Step by step</button></p>
+    </div>
+
+    <h2 class="section">Bitbucket</h2>
+    <sdpi-item label="Token">
+      <sdpi-password setting="bitbucketToken" global></sdpi-password>
+      <p id="bitbucket-token-status" class="hint" hidden></p>
+    </sdpi-item>
+    <div id="bitbucket-token-steps" hidden>
+      <ol class="steps">
+        <li>Open the token page and press <b>Create API token with scopes</b>.</li>
+        <li>Pick the app <b>Bitbucket</b> and the four <b>read</b> scopes: user, workspace, repository and pull request.</li>
+        <li>Paste the token above. The plugin checks it at once.</li>
+      </ol>
+      <p class="hint"><button type="button" class="link" data-token-page="bitbucket">Open the token page</button> ·
+        <button type="button" class="link" data-doc="tokens.md#the-bitbucket-token">Step by step</button></p>
     </div>
 
     <div id="jira-part" hidden>
@@ -116,16 +159,24 @@
       <div id="email-part" hidden>
         <sdpi-item label="Email">
           <sdpi-textfield setting="jiraEmail" global placeholder="The email of your Atlassian account"></sdpi-textfield>
-          <p class="hint">Clear it to let the plugin try the emails of your GitHub account again.</p>
+          <p class="hint">Clear it to let the plugin try the emails of your GitHub and Bitbucket accounts again.</p>
         </sdpi-item>
       </div>
     </div>
   </div>
 
   <footer class="footer">
-    <div class="account">
-      <span id="account-dot" class="account-dot"></span>
-      <span id="account-status"></span>
+    <div id="github-account" class="account" hidden>
+      <span id="github-account-dot" class="account-dot"></span>
+      <span id="github-account-status" class="account-status"></span>
+    </div>
+    <div id="bitbucket-account" class="account" hidden>
+      <span id="bitbucket-account-dot" class="account-dot"></span>
+      <span id="bitbucket-account-status" class="account-status"></span>
+    </div>
+    <div id="no-account" class="account" hidden>
+      <span class="account-dot"></span>
+      <span class="account-status">Add a GitHub or a Bitbucket token</span>
     </div>
     <div id="build" class="build"></div>
   </footer>

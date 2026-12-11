@@ -1,16 +1,17 @@
 import { describe, expect, test } from "vitest";
-import type { PullRequest } from "../github/types";
+import type { PullRequest } from "./pull-request";
 import { FailureClock, PULSE_MS } from "./failure-clock";
 
 function pullRequest(rollupState: PullRequest["rollupState"]): PullRequest {
   return {
+    host: "github",
     number: 1,
     title: "Some change",
     url: "https://github.com/acme/billing/pull/1",
     createdAt: "2026-11-20T10:00:00Z",
     isDraft: false,
-    headRefName: "feature",
-    baseRefName: "main",
+    sourceBranch: "feature",
+    destinationBranch: "main",
     reviewDecision: "REVIEW_REQUIRED",
     mergeStateStatus: "CLEAN",
     repository: "billing",

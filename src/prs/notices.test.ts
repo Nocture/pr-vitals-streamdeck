@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { formatAge, formatClock, noticeOf } from "./notices";
+import { describe, expect, test } from "vitest";
+import { formatAge, formatClock, noticeOf, noticeText } from "./notices";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -23,5 +23,24 @@ test("names the issue in a short notice", () => {
   expect(noticeOf({ kind: "offline" }, nowMs - 4 * MINUTE_MS, nowMs)).toBe("offline 4m");
   expect(noticeOf({ kind: "offline" }, null, nowMs)).toBe("offline");
   expect(noticeOf({ kind: "rateLimited", untilMs: new Date(2026, 10, 25, 14, 5).getTime() }, nowMs, nowMs)).toBe("paused to 14:05");
+  expect(noticeOf({ kind: "outdated" }, nowMs - 8 * HOUR_MS, nowMs)).toBe("8h old");
   expect(noticeOf(null, nowMs, nowMs)).toBeNull();
+});
+
+describe("noticeText", () => {
+  const nowMs = new Date(2026, 10, 25, 10, 4).getTime();
+
+  test.each([
+    [{ host: "github", kind: "loading" }, "loading"],
+    [{ host: "github", kind: "token", face: "missing" }, "add token"],
+    [{ host: "github", kind: "token", face: "expired" }, "token expired"],
+    [{ host: "bitbucket", kind: "token", face: "sso" }, "token needs SSO"],
+    [{ host: "bitbucket", kind: "token", face: "noAccess" }, "token no access"],
+    [{ host: "github", kind: "offline", updatedMs: null }, "offline"],
+    [{ host: "github", kind: "offline", updatedMs: nowMs - 4 * MINUTE_MS }, "offline 4m"],
+    [{ host: "github", kind: "paused", untilMs: new Date(2026, 10, 25, 14, 5).getTime(), updatedMs: null }, "paused to 14:05"],
+    [{ host: "bitbucket", kind: "outdated", updatedMs: nowMs - 8 * HOUR_MS }, "8h old"],
+  ] as const)("gives the state text of %j", (notice, expected) => {
+    expect(noticeText(notice, nowMs)).toBe(expected);
+  });
 });

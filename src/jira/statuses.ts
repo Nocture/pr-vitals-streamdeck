@@ -103,7 +103,7 @@ export class JiraStatuses {
   }
 }
 
-function isSameAccess(first: JiraAccess | null, second: JiraAccess | null): boolean {
+export function isSameAccess(first: JiraAccess | null, second: JiraAccess | null): boolean {
   if (first === null || second === null) return first === second;
   return (
     first.cloudId === second.cloudId &&

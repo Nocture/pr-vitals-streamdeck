@@ -28,6 +28,13 @@ beforeEach(() => {
   store = new SettingsStore(onReceive);
 });
 
+test("a saved opened account is there after a restart", async () => {
+  stage.globalSettings = { openedAccounts: { "deck-1": { review: "bitbucket" } } };
+  await store.start();
+  expect(store.openedAccount("deck-1", "review")).toBe("bitbucket");
+  expect(store.openedAccount("deck-1", "mine")).toBe("all");
+});
+
 describe("after the first load", () => {
   beforeEach(() => store.start());
 
@@ -35,6 +42,36 @@ describe("after the first load", () => {
     receive({ githubToken: TOKEN, jiraSite: "x" });
     expect(setGlobalSettings).toHaveBeenCalledOnce();
     expect(savedSettings()).toMatchObject({ jiraSite: "x", repoColors: { "mobile-app": "#fb923c" } });
+  });
+
+  test("a settings write that drops the workspace choices gets them back", () => {
+    store.setWorkspaceShown("acme", false);
+    setGlobalSettings.mockClear();
+    receive({ githubToken: TOKEN, repoColors: { "mobile-app": "#fb923c", webshop: "#a3e635" } });
+    expect(setGlobalSettings).toHaveBeenCalledOnce();
+    expect(savedSettings()).toMatchObject({ workspaceChoices: { acme: false } });
+    expect(store.workspaceChoices).toEqual({ acme: false });
+  });
+
+  test("the opened account is all before any write", () => {
+    expect(store.openedAccount("deck-1", "mine")).toBe("all");
+  });
+
+  test("a new opened account is saved once", () => {
+    store.setOpenedAccount("deck-1", "mine", "github");
+    store.setOpenedAccount("deck-1", "mine", "github");
+    expect(setGlobalSettings).toHaveBeenCalledOnce();
+    expect(savedSettings()).toMatchObject({ openedAccounts: { "deck-1": { mine: "github" } } });
+    expect(store.openedAccount("deck-1", "mine")).toBe("github");
+    expect(store.openedAccount("deck-2", "mine")).toBe("all");
+  });
+
+  test("a settings write that drops the opened accounts gets them back", () => {
+    store.setOpenedAccount("deck-1", "deploy", "bitbucket");
+    setGlobalSettings.mockClear();
+    receive({ githubToken: TOKEN, repoColors: { "mobile-app": "#fb923c", webshop: "#a3e635" } });
+    expect(setGlobalSettings).toHaveBeenCalledOnce();
+    expect(savedSettings()).toMatchObject({ openedAccounts: { "deck-1": { deploy: "bitbucket" } } });
   });
 
   test("a settings event with the same owned fields in another key order writes nothing", () => {
@@ -61,6 +98,7 @@ describe("after the first load", () => {
 test("nothing is written before the settings load", () => {
   expect(store.setRepoColor("billing", "#38bdf8")).toBe(false);
   expect(store.setOwnerShown("Nocture", true)).toBe(false);
+  expect(store.setWorkspaceShown("acme", true)).toBe(false);
   expect(setGlobalSettings).not.toHaveBeenCalled();
 });
 

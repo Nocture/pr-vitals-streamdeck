@@ -1,7 +1,7 @@
 # PR Vitals for Stream Deck
 
-Your open GitHub pull requests, live on your Stream Deck. Each key is one pull request, with its pipeline, its review
-and its Jira ticket, so you can see what needs you without opening a browser tab.
+Your open pull requests from GitHub, Bitbucket Cloud or both, live on your Stream Deck. Each key is one pull request,
+with its pipeline, its review and its Jira ticket, so you can see what needs you without opening a browser tab.
 
 <p align="center">
   <img src="docs/images/tour.svg" width="704" alt="A tour on one deck. My PRs opens the list of your open pull requests. A press on a key opens its pull request, and a second press opens its Jira ticket. Deploy opens the list of your approved pull requests.">
@@ -11,7 +11,8 @@ and its Jira ticket, so you can see what needs you without opening a browser tab
   have their own look.
 - **Press once** to open the pull request. Press again within 3 seconds to open its Jira ticket.
 - **Nothing to arrange.** The keys fill themselves, newest pull request first.
-- **Read-only.** The plugin never writes to GitHub or Jira.
+- **GitHub, Bitbucket or both.** Each key shows one account or all of them.
+- **Read-only.** The plugin never writes to GitHub, Bitbucket or Jira.
 
 ## Reading a PR key
 
@@ -40,6 +41,20 @@ switches to its list. **Back** returns you to your profile.
 Each key comes in three styles. Pick one in the settings of the key.
 [What each count means](docs/how-it-works.md#summary-keys).
 
+## GitHub, Bitbucket or both
+
+Add a token for one host or for both. With one account, there is nothing more to set.
+
+With two accounts, each key counts both until you pick its **Account** on the **This key** tab: **All accounts**,
+**GitHub** or **Bitbucket**. For example, use one My PRs key for each account and one Deploy key for both. A press
+opens the list for the account of the key.
+
+![Summary keys: My PRs on GitHub has the GitHub mark, My PRs on Bitbucket has a blue cap, and Deploy for all accounts has no cap. A list of all accounts: a GitHub pull request has a GH chip, a Bitbucket pull request has a BB chip, and the last key says that the Bitbucket token expired.](docs/images/accounts.svg)
+
+The band of a summary key shows the host that it counts. In a list of both hosts, a chip names the host of each pull
+request. When one host has a problem, the keys keep the pull requests of the other host, and a notice names the host.
+[The account of a key](docs/how-it-works.md#the-account-of-a-key) has every rule.
+
 ## Install
 
 You need Stream Deck 7.1 or later, on Windows 10 or later, or on macOS 13 or later. It has only been tested on
@@ -49,19 +64,22 @@ Windows so far. Profiles are included for the XL, the MK.2 and other 15-key deck
    [latest release](https://github.com/Nocture/pr-vitals-streamdeck/releases/latest).
 2. Double-click the file and accept.
 
-To update, do the same with a newer file.
+To update, or to move from an older plugin, see [Updating](#updating).
 
 ## Setup
 
 1. Drag **My PRs** and **Deploy** from the **PR Vitals** category onto a page of your profile.
-2. Click either key. Its settings ask for a GitHub token. Press **Open the token page**. GitHub opens with the right
-   scopes ticked. Generate the token and paste it. The settings show your login at once.
-3. Press **My PRs**. Stream Deck asks once to install the **PR Vitals** profile. Accept. Press **Back**, then do
-   the same with **Deploy**.
-4. Optional: drag **Review** onto your page too. Its first press installs **PR Review**.
+2. Click either key. Its settings ask for a token. Under **GitHub** or **Bitbucket**, press **Open the token page**,
+   make a token and paste it. The settings show your name at once. To use both hosts, add the second token too.
+3. Press **My PRs**. Stream Deck asks once to install the profile **PR Vitals - My PRs**. Accept. Press **Back**,
+   then do the same with **Deploy**, which installs **PR Vitals - Deploy**.
+4. Optional: drag **Review** onto your page too. Its first press installs **PR Vitals - Review**. Bitbucket has no
+   single call for review requests, so for Bitbucket the key scans your repositories: every 5 minutes, or slower in a
+   big workspace. [The review scan](docs/how-it-works.md#the-review-scan) has the details.
 
-If your organisation uses single sign-on, see [Tokens](docs/tokens.md). For the white tick on resolved Jira tickets,
-add a Jira token. Tickets open in Jira without it, when the plugin finds your Jira site.
+[Tokens](docs/tokens.md) has each token step by step, also for GitHub single sign-on. The plugin finds your Jira site
+from your workspace and organisation names, so tickets open in Jira without more setup. For the white tick on
+resolved tickets, add a Jira token.
 
 ## Settings
 
@@ -70,19 +88,46 @@ Click a key to see its settings. The page has three tabs. **This key** shows wha
 
 | Setting | Where | What it does |
 | --- | --- | --- |
+| **Account** | This key, on summary keys and slots | All accounts, GitHub or Bitbucket. A slot also has **The key that opened this list**. Shows only when both tokens are set. |
 | **Style** | This key, on My PRs, Deploy and Review | Scoreboard, Signal or Ledger. Click a picture. |
-| **GitHub token** | Account | Reads your pull requests. The line below it shows your login and email. |
-| **Jira site** | Account | Found from your organisation names. Press **Change** to type it when the plugin does not find it. |
+| **GitHub token** | Account | Reads your GitHub pull requests. The line below it shows your login and email. |
+| **Bitbucket token** | Account | Reads your Bitbucket pull requests. The line below it shows your name and email. |
+| **Jira site** | Account | Found from your workspace and organisation names. Press **Change** to type it when the plugin does not find it, or finds the wrong one. |
 | **Jira token** | Account | Optional. Adds the white tick for resolved tickets. |
-| **Jira email** | Account | Shows only when Jira takes none of your GitHub emails. Type the email of your Atlassian account. |
-| **Show PRs from** | All keys | The organisations whose pull requests you want to see. Your own account starts unticked. |
-| **Repo colours** | All keys | One colour per repository. Click a repo to pick its colour. |
+| **Jira email** | Account | Shows only when Jira takes none of the emails of your accounts. Type the email of your Atlassian account. |
+| **Show PRs from** | All keys | Your GitHub organisations and Bitbucket workspaces. Untick one to hide its pull requests. Your own GitHub account starts unticked. Shows when there are two or more. |
+| **Repo colours** | All keys | One colour per repository name. Click a repo to pick its colour. |
+
+## Updating
+
+To update PR Vitals, install a newer file in the same way. Your keys and settings stay.
+
+### From GitHub PR Vitals
+
+1. Install PR Vitals over GitHub PR Vitals: double-click the file. Your keys, your token, the repo colours, the
+   styles and **Show PRs from** stay.
+2. Press each summary key once. Stream Deck asks to install its new list profile. Accept.
+3. Delete the three old list profiles from the profile menu of Stream Deck: **PR Vitals**, **PR Deploy** and
+   **PR Review**. Stream Deck does not remove them by itself.
+
+### From PR Vitals for Bitbucket
+
+PR Vitals for Bitbucket is a separate plugin. Stream Deck cannot move its keys or its settings to PR Vitals.
+
+1. Install PR Vitals.
+2. Click a PR Vitals key, open the **Account** tab and paste your Bitbucket token under **Bitbucket**. See
+   [The Bitbucket token](docs/tokens.md#the-bitbucket-token).
+3. Drag the PR Vitals keys onto your pages again, where the old keys were. Pick your styles and repo colours again.
+4. Uninstall PR Vitals for Bitbucket in the Stream Deck preferences, on the **Plugins** tab.
+5. Delete its three profiles from the profile menu if they are still there: **BB PR Vitals**, **BB PR Deploy** and
+   **BB PR Review**.
 
 ## More
 
-- [Tokens](docs/tokens.md): both tokens step by step, what each scope reads, and what the plugin finds by itself.
+- [Tokens](docs/tokens.md): each token step by step, what each scope reads, and what the plugin finds by itself.
 - [Troubleshooting](docs/troubleshooting.md): what a problem looks like on the keys, and where the log is.
-- [How it works](docs/how-it-works.md): the exact rules for the key order, the counts and the Deploy list.
+- [How it works](docs/how-it-works.md): the exact rules for the accounts, the key order, the counts and the Deploy
+  list, and where GitHub and Bitbucket differ.
 - [Development](docs/development.md): build, test and package.
 
 ## License
@@ -91,4 +136,5 @@ MIT. See [LICENSE](LICENSE). Third-party material has its own licenses: see
 [THIRD-PARTY-NOTICES.txt](com.nocture.prvitals.sdPlugin/THIRD-PARTY-NOTICES.txt). The packaged plugin also has
 `bin/THIRD-PARTY-NOTICES.txt`, for the packages inside `bin/plugin.js`.
 
-PR Vitals is an independent project. It is not affiliated with or endorsed by GitHub, Elgato or Atlassian.
+PR Vitals is an independent project. It is not affiliated with or endorsed by GitHub, Atlassian or Elgato. Bitbucket
+and Jira are trademarks of Atlassian.
