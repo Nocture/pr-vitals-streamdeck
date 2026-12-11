@@ -12,7 +12,7 @@ How to build, test and package the plugin. Back to the [README](../README.md).
 - `make package` runs the checks and writes `dist/com.nocture.prvitals.streamDeckPlugin`. A double-click on it
   installs the plugin. Use it for a test on your own machine. GitHub builds the file of a [release](#release).
 - `npm run readme-images` draws the images in `docs/images` with the plugin's own face code. Run it again after a
-  change to a face. The output is the same on every run.
+  change to a face, or to the name or icon of an action in the manifest. The output is the same on every run.
 - `npm run profiles` writes the bundled profiles in `com.nocture.prvitals.sdPlugin/profiles` from the layouts in
   `src/profiles.ts`. Run it again after a change to a layout or to the plugin version.
 - `node scripts/check-token.mjs` shows what a token can read for one pull request. Run it without arguments to see

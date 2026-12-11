@@ -284,6 +284,8 @@ workspaces of **Show PRs from**. GitHub needs no scan: one search finds your rev
 
 ## The host marks
 
+![Summary keys: My PRs on GitHub has the GitHub mark, My PRs on Bitbucket has a blue cap, and Deploy for all accounts has no cap. A list of all accounts: a GitHub pull request has a GH chip, a Bitbucket pull request has a BB chip, and the last key says that the Bitbucket token expired.](images/accounts.svg)
+
 - A summary key that counts one host has a cap at the right end of its band: the GitHub mark, or a blue cap for
   Bitbucket. It counts one host when it is set to one account, or when only one account is set up. A key that counts
   both hosts has no cap.
