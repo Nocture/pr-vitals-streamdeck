@@ -11,10 +11,10 @@ import {
   renderOverflow,
   renderTokenFace,
 } from "../src/face/other-faces";
+import { BITBUCKET_BLUE, NEUTRAL_BAND, WHITE } from "../src/face/colors";
 import { type PrKeyView, renderPrKey } from "../src/face/pr-face";
 import { DEFAULT_SUMMARY_STYLES, renderSummary, type SummaryData, type SummaryStyle } from "../src/face/summary/index";
 import { SUMMARY_ACTION_UUIDS } from "../src/profiles";
-import { BITBUCKET_BLUE, NEUTRAL_BAND, WHITE } from "../src/face/colors";
 import { KEY_SIZE } from "../src/face/svg";
 import { FRAME_MS } from "../src/frame-timer";
 import { HOST_NAMES, type Host, type PullRequest } from "../src/prs/pull-request";
@@ -1043,7 +1043,7 @@ const SELECTION_LINE_WIDTH = 2.5;
 const SETTINGS_COLOR = "#2d2d2d";
 const SETTINGS_LINE_COLOR = "#3d3d3d";
 const ACTIVE_TAB_COLOR = "#5a5a5a";
-const SETTINGS_LABEL: TextStyle = { size: 10, fill: "#969696", weight: 400 };
+const SETTINGS_LABEL: TextStyle = { size: 11, fill: "#969696", weight: 400 };
 const TAB: TextStyle = { size: 11, fill: "#c4c4c4", weight: 400 };
 const ACTIVE_TAB: TextStyle = { ...TAB, fill: WHITE };
 const RADIO: TextStyle = { size: 13, fill: "#c4c4c4", weight: 400 };
@@ -1066,7 +1066,7 @@ const SETTINGS_ICON_PIXELS = 16;
 const ACTION_ICON_PIXELS = 18;
 const ACTIONS_HEADING_BASELINE = 28;
 const ACTIONS_RULE = 40;
-const FIRST_ACTION = 50;
+const FIRST_ACTION = 56;
 const ACTION_PITCH = 34;
 const ACTION_ROW_HEIGHT = 28;
 const ACTION_TEXT_LEFT = 48;
@@ -1176,12 +1176,12 @@ function resting([x, y]: Point): Point {
   return [x + POINTER_REST, y + POINTER_REST];
 }
 
-// The plugin's category, as in the action list of Stream Deck. hovered: the action under the pointer.
-function actionList(hovered: ManifestAction | undefined): string {
+// The plugin's category, as in the action list of Stream Deck. dragged: the action that the pointer drags.
+function actionList(dragged: ManifestAction | undefined): string {
   const height = SETUP_HEIGHT - DECK_MARGIN - PANES_TOP;
   const rows = MANIFEST.Actions.map((action) => {
     const [, middle] = actionPoint(action);
-    const isHovered = action === hovered;
+    const isHovered = action === dragged;
     const highlight = isHovered
       ? `<rect x="${ACTIONS_LEFT + PANE_PADDING / 2}" y="${middle - ACTION_ROW_HEIGHT / 2}" width="${ACTIONS_WIDTH - PANE_PADDING}" height="${ACTION_ROW_HEIGHT}" rx="6" fill="${HOVER_COLOR}"/>`
       : "";
@@ -1296,13 +1296,12 @@ type SetupStep = {
   heading: string;
   keys: SetupKey[];
   selected?: SetupKey;
-  hovered?: ManifestAction;
-  isDragging?: boolean;
+  dragged?: ManifestAction;
   isClicked?: boolean;
   pointer: Point;
 };
 
-// The positions of the keys on the deck: the layout of the screenshot in the README.
+// The positions of the keys on the deck, in the example setup of the README.
 const SETUP_POSITIONS = { review: 1, deploy: 6, githubMine: 11, bitbucketMine: 12 };
 
 function setupSteps(): SetupStep[] {
@@ -1334,19 +1333,19 @@ function setupSteps(): SetupStep[] {
   const keepAll = "Keep All accounts: one key counts both";
   return [
     { frames: 9, isFinished: true, heading: "My PRs for each account. Deploy and Review for both.", keys: finished, pointer: POINTER_PARK },
-    { frames: 2, heading: addMine, keys: [], hovered: mineAction, pointer: actionPoint(mineAction) },
-    { frames: 3, heading: addMine, keys: [], hovered: mineAction, isDragging: true, pointer: keyCenter(githubMine.index) },
+    { frames: 2, heading: addMine, keys: [], pointer: actionPoint(mineAction) },
+    { frames: 3, heading: addMine, keys: [], dragged: mineAction, pointer: keyCenter(githubMine.index) },
     { frames: 3, heading: "2. Pick its account on the This key tab", keys: [dropped(githubMine)], selected: dropped(githubMine), pointer: resting(radioPoint("github")) },
     { frames: 4, heading: "GitHub: the key counts your GitHub PRs", keys: [githubMine], selected: githubMine, isClicked: true, pointer: resting(radioPoint("github")) },
-    { frames: 2, heading: addSecond, keys: [githubMine], hovered: mineAction, pointer: actionPoint(mineAction) },
-    { frames: 3, heading: addSecond, keys: [githubMine], hovered: mineAction, isDragging: true, pointer: keyCenter(bitbucketMine.index) },
+    { frames: 2, heading: addSecond, keys: [githubMine], pointer: actionPoint(mineAction) },
+    { frames: 3, heading: addSecond, keys: [githubMine], dragged: mineAction, pointer: keyCenter(bitbucketMine.index) },
     { frames: 3, heading: addSecond, keys: [githubMine, dropped(bitbucketMine)], selected: dropped(bitbucketMine), pointer: resting(radioPoint("bitbucket")) },
     { frames: 4, heading: "Bitbucket: the blue cap marks it", keys: [githubMine, bitbucketMine], selected: bitbucketMine, isClicked: true, pointer: resting(radioPoint("bitbucket")) },
-    { frames: 2, heading: addDeploy, keys: [githubMine, bitbucketMine], hovered: deployAction, pointer: actionPoint(deployAction) },
-    { frames: 3, heading: addDeploy, keys: [githubMine, bitbucketMine], hovered: deployAction, isDragging: true, pointer: keyCenter(deployKey.index) },
+    { frames: 2, heading: addDeploy, keys: [githubMine, bitbucketMine], pointer: actionPoint(deployAction) },
+    { frames: 3, heading: addDeploy, keys: [githubMine, bitbucketMine], dragged: deployAction, pointer: keyCenter(deployKey.index) },
     { frames: 3, heading: keepAll, keys: [githubMine, bitbucketMine, deployKey], selected: deployKey, pointer: besideKey(deployKey.index) },
-    { frames: 2, heading: keepAll, keys: [githubMine, bitbucketMine, deployKey], hovered: reviewAction, pointer: actionPoint(reviewAction) },
-    { frames: 3, heading: keepAll, keys: [githubMine, bitbucketMine, deployKey], hovered: reviewAction, isDragging: true, pointer: keyCenter(reviewKey.index) },
+    { frames: 2, heading: keepAll, keys: [githubMine, bitbucketMine, deployKey], pointer: actionPoint(reviewAction) },
+    { frames: 3, heading: keepAll, keys: [githubMine, bitbucketMine, deployKey], dragged: reviewAction, pointer: keyCenter(reviewKey.index) },
     { frames: 4, heading: keepAll, keys: finished, selected: reviewKey, pointer: besideKey(reviewKey.index) },
   ];
 }
@@ -1373,9 +1372,9 @@ function accountSetupImage(): string {
       const settings =
         step.selected !== undefined ? settingsPane(step.selected.action, step.selected.account) : step.isFinished ? accountTable(step.keys) : emptySettings();
       frame.set("settings", settings);
-      frame.set("actions", actionList(step.hovered));
+      frame.set("actions", actionList(step.dragged));
       frame.set("click", step.isClicked && stepFrame === 0 && step.selected ? clickRing(radioPoint(step.selected.account)) : "");
-      frame.set("ghost", step.isDragging && step.hovered ? ghost(step.hovered) : "");
+      frame.set("ghost", step.dragged ? ghost(step.dragged) : "");
       frames.push(frame);
     }
   }
