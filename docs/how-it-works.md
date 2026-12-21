@@ -113,11 +113,11 @@ ends.
 
 ## The ticket
 
-- The band shows the Jira ticket from the start of the title. Without one there, it takes the ticket from the
-  start of the branch name.
+- The band shows the Jira ticket from the start of the title, such as `ABC-123 Avatar` or `[ABC-123] Avatar`.
+  Without one there, it takes the ticket from the branch name: at its start, or after a folder such as `feature/`.
 - With a Jira token, only the projects of Jira's project list count as tickets, so "UTF-8" in a title is not one.
-  Without a Jira token, a project counts when an upper-case key of it starts one of your branch names, such as
-  `ABC-123-avatar`. [Tokens](tokens.md#what-the-plugin-finds-by-itself) has the details.
+  Without a Jira token, a project counts when one of your branch names has an upper-case ticket of it in one of
+  these places, such as `ABC-123-avatar` or `feature/ABC-123-avatar`. [Tokens](tokens.md#what-the-plugin-finds-by-itself) has the details.
 - A pull request without a ticket shows its number, such as `#4521`, and has no tick.
 - The white tick means that the Jira status of the ticket is in the "Done" category.
 
