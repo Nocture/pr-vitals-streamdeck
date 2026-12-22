@@ -139,6 +139,8 @@ path on Windows and on macOS.
 
 - A test file sits next to its source file, as `*.test.ts`.
 - Vitest and vite-node read `vite.config.mjs`. It lowers the `@action` decorators, which Vite 8 leaves in the code.
+- `src/test-setup.ts` runs before each test file. It replaces the real `fetch` with one that never answers, so a test
+  that needs an answer must stub `fetch`.
 - A test that reaches the SDK mocks it with
   `vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock)`.
 - `src/test-support.ts` has the mock, the `stage` (the keys on screen and the global settings), `createKey`, the

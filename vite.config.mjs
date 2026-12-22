@@ -19,4 +19,4 @@ const lowerDecorators = {
 	},
 };
 
-export default { plugins: [lowerDecorators] };
+export default { plugins: [lowerDecorators], test: { setupFiles: ["src/test-setup.ts"] } };
