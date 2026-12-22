@@ -69,6 +69,15 @@ describe("leadOf", () => {
     ["XYZ-2051 OAuth2", "abc-1", "XYZ-2051", "OAuth2"],
     ["UTF-8 fix", "feature", null, "UTF-8 fix"],
     ["ABC-1", "feature", "ABC-1", "ABC-1"],
+    ["[ABC-960] Orders grid", "feature", "ABC-960", "Orders grid"],
+    ["[ABC-960]: Orders grid", "feature", "ABC-960", "Orders grid"],
+    ["[ABC-960]", "feature", "ABC-960", "[ABC-960]"],
+    ["[UTF-8] fix", "feature", null, "[UTF-8] fix"],
+    ["Orders grid", "feature/ABC-960-orders-grid", "ABC-960", "Orders grid"],
+    ["Orders grid", "team/bugfix/abc-960", "ABC-960", "Orders grid"],
+    ["Orders grid", "release-2026/ABC-960-orders-grid", "ABC-960", "Orders grid"],
+    ["Orders grid", "ABC-960/part-2", "ABC-960", "Orders grid"],
+    ["Orders grid", "feature/fix-ABC-960", null, "Orders grid"],
   ])("finds the ticket in the title, else in the branch: %s on %s", (title, sourceBranch, ticket, expectedTitle) => {
     expect(leadOf(pullRequest({ title, sourceBranch }), JIRA_PROJECTS)).toEqual({
       ticket,
@@ -92,9 +101,9 @@ describe("leadOf", () => {
 });
 
 describe("branchProjects", () => {
-  test("learns each project once from an upper-case ticket at the start of a branch name", () => {
+  test("learns each project once from an upper-case ticket at the start of a branch name or after a folder", () => {
     const branches = ["ABC-1-avatar", "ABC-22-export", "XYZ-3", "release-2026", "feature/OPS-4-login", "UTF-8-fix", "abc-5-lower"];
-    expect(branchProjects(branches.map((sourceBranch) => pullRequest({ sourceBranch })))).toEqual(["ABC", "XYZ", "UTF"]);
+    expect(branchProjects(branches.map((sourceBranch) => pullRequest({ sourceBranch })))).toEqual(["ABC", "XYZ", "OPS", "UTF"]);
   });
 });
 

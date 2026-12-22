@@ -7,10 +7,11 @@ type Lead = { ticket: string | null; title: string };
 export const CONFLICTS_PROBLEM = "conflicts";
 export const BEHIND_PROBLEM_PREFIX = "behind ";
 
-const TITLE_TICKET = /^\s*([A-Z][A-Z0-9]+-\d+)\b[\s:–-]*/;
-const BRANCH_TICKET = /^([A-Za-z][A-Za-z0-9]+-\d+)(?!\d)/;
+const TITLE_TICKET = /^\s*(?:\[([A-Z][A-Z0-9]+-\d+)\]|([A-Z][A-Z0-9]+-\d+)\b)[\s:–-]*/;
+// A ticket starts the branch name or follows a folder, as in "feature/ABC-123-avatar".
+const BRANCH_TICKETS = /(?<=^|\/)[A-Za-z][A-Za-z0-9]+-\d+(?!\d)/g;
 // Only an upper-case key teaches a project, so that a branch such as "release-2026" teaches none.
-const BRANCH_PROJECT = /^([A-Z][A-Z0-9]+)-\d+(?!\d)/;
+const BRANCH_PROJECTS = /(?<=^|\/)[A-Z][A-Z0-9]+(?=-\d)/g;
 
 export function pipelineOf(pr: PullRequest): Pipeline {
   switch (pr.rollupState) {
@@ -45,9 +46,9 @@ export function finishedShareOf(pr: PullRequest): number {
   return pr.totalChecks === 0 ? 0 : pr.finishedChecks / pr.totalChecks;
 }
 
-/** The projects of the tickets at the start of the branch names. They count as tickets while Jira gives no project list. */
+/** The projects of the tickets in the branch names. They count as tickets while Jira gives no project list. */
 export function branchProjects(prs: PullRequest[]): string[] {
-  const projects = prs.map((pr) => BRANCH_PROJECT.exec(pr.sourceBranch)?.[1]).filter((project) => project !== undefined);
+  const projects = prs.flatMap((pr) => pr.sourceBranch.match(BRANCH_PROJECTS) ?? []);
   return [...new Set(projects)];
 }
 
@@ -56,17 +57,15 @@ function projectOf(ticket: string): string {
 }
 
 export function leadOf(pr: PullRequest, ticketProjects: string[]): Lead {
+  const isKnown = (ticket: string) => ticketProjects.includes(projectOf(ticket));
   const fromTitle = TITLE_TICKET.exec(pr.title);
-  if (fromTitle && ticketProjects.includes(projectOf(fromTitle[1]))) {
+  const titleTicket = fromTitle?.[1] ?? fromTitle?.[2];
+  if (fromTitle && titleTicket !== undefined && isKnown(titleTicket)) {
     const rest = pr.title.slice(fromTitle[0].length);
-    return { ticket: fromTitle[1], title: rest === "" ? pr.title : rest };
+    return { ticket: titleTicket, title: rest === "" ? pr.title : rest };
   }
-  const fromBranch = BRANCH_TICKET.exec(pr.sourceBranch);
-  if (fromBranch) {
-    const ticket = fromBranch[1].toUpperCase();
-    if (ticketProjects.includes(projectOf(ticket))) return { ticket, title: pr.title };
-  }
-  return { ticket: null, title: pr.title };
+  const branchTickets = (pr.sourceBranch.match(BRANCH_TICKETS) ?? []).map((ticket) => ticket.toUpperCase());
+  return { ticket: branchTickets.find(isKnown) ?? null, title: pr.title };
 }
 
 export function problemOf(pr: PullRequest): string | null {

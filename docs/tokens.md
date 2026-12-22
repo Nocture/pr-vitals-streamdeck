@@ -93,7 +93,7 @@ your Atlassian account.
 | --- | --- |
 | Your email | The emails of your Bitbucket account, then your verified GitHub emails. Each host gives its primary email first. Jira takes only the email of your Atlassian account. A GitHub email is often a personal one. When Jira takes none of them, you type it in **Email** |
 | Your Jira site | The plugin tries `<name>.atlassian.net` for each of your Bitbucket workspaces, then for each of your GitHub organisations, then for your GitHub login. It tries at most 10 sites. It takes the first site where the Jira token works. Without a Jira token, it takes the first site that exists |
-| Your Jira projects | Jira's list of the projects that you can see. Only their keys count as tickets. Without a Jira token, a project counts when its key, in upper case, starts one of your branch names, such as `ABC-123-avatar` |
+| Your Jira projects | Jira's list of the projects that you can see. Only their keys count as tickets. Without a Jira token, a project counts when its key, in upper case, starts one of your branch names or follows a folder in it, such as `ABC-123-avatar` or `feature/ABC-123-avatar` |
 
 When no workspace or organisation name matches your site, or the plugin found the wrong one, press **Change** next to
 **Site** and type your site, such as `your-site.atlassian.net`. Clear the field to let the plugin find the site
