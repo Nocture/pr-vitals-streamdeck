@@ -1,6 +1,6 @@
 {
 	"Name": "PR Vitals",
-	"Version": "2.0.0.0",
+	"Version": "2.0.1.0",
 	"Author": "Nocture",
 	"UUID": "com.nocture.prvitals",
 	"Description": "Your open pull requests on Stream Deck keys: pipeline, review and Jira ticket at a glance.",
