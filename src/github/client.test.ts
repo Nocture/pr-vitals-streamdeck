@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { json, prNode, searchBody, viewerBody } from "../test-support";
 import {
   fetchMyPullRequests,
-  fetchStatusIds,
   fetchViewer,
   GitHubForbiddenError,
   GitHubRequestError,
@@ -202,19 +201,4 @@ test.each([
   fetchStub.mockResolvedValue(answer());
   await expect(fetchViewer("token")).rejects.toBeInstanceOf(GitHubServerError);
   expect(fetchStub).toHaveBeenCalledOnce();
-});
-
-test("reads the last commit and the status ids of each pull request it finds", async () => {
-  const commitOf = (commit: object) => ({ commits: { nodes: [{ commit }] } });
-  const nodes = [
-    { id: "PR_1", ...commitOf({ oid: "abc123", status: { contexts: [{ id: "SC_1" }, { id: "SC_2" }] } }) },
-    { id: "PR_2", ...commitOf({ oid: "def456", status: null }) },
-    null,
-  ];
-  fetchStub.mockResolvedValue(json(200, { data: { nodes } }));
-  expect(await fetchStatusIds("ghp_abc", ["PR_1", "PR_2", "PR_3"])).toEqual([
-    { nodeId: "PR_1", commit: "abc123", statusIds: ["SC_1", "SC_2"] },
-    { nodeId: "PR_2", commit: "def456", statusIds: [] },
-  ]);
-  expect(JSON.parse(fetchStub.mock.calls[0][1].body).variables).toEqual({ ids: ["PR_1", "PR_2", "PR_3"] });
 });

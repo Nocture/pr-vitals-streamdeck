@@ -1,6 +1,6 @@
 import { GitHubRequestError } from "./errors";
 import type { PullRequest } from "../prs/pull-request";
-import type { CommitStatus, CommitStatusIds, MyPullRequests } from "./types";
+import type { CommitStatus, MyPullRequests } from "./types";
 
 const FINISHED_CHECK_STATES = ["SUCCESS", "NEUTRAL", "SKIPPED"] as const;
 
@@ -29,19 +29,8 @@ export function parseMyPullRequests(body: unknown): MyPullRequests {
   const found = nodes.filter((node): node is Node => typeof node?.number === "number").map((node) => ({ node, pr: toPullRequest(node) }));
   const greenWithStatuses = found
     .filter(({ node, pr }) => pr.rollupState === "SUCCESS" && sumCounts(node.statusCheckRollup.contexts?.statusContextCountsByState ?? []) > 0)
-    .map(({ node, pr }) => ({ nodeId: node.id, pr }));
+    .map(({ pr }) => pr);
   return { prs: found.map(({ pr }) => pr), totalCount: search.issueCount, greenWithStatuses };
-}
-
-export function parseStatusIds(body: unknown): CommitStatusIds[] {
-  const nodes = (body as { data?: { nodes?: (Node | null)[] } } | null)?.data?.nodes;
-  if (!Array.isArray(nodes)) throw new GitHubRequestError(HTTP_OK, UNEXPECTED_RESPONSE);
-  return nodes.flatMap((node) => {
-    const commit = node?.commits?.nodes?.[0]?.commit;
-    if (typeof commit?.oid !== "string") return [];
-    const contexts: { id: string }[] = commit.status?.contexts ?? [];
-    return [{ nodeId: node?.id, commit: commit.oid, statusIds: contexts.map(({ id }) => id) }];
-  });
 }
 
 export function parseCommitStatuses(body: unknown): CommitStatus[] {

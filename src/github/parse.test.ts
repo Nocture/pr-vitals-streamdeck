@@ -93,7 +93,7 @@ const statusCounts = [{ state: "SUCCESS", count: 2 }];
 test("lists a green pull request with commit statuses for the hidden builds", () => {
   const node = prNode({ statusCheckRollup: { state: "SUCCESS", contexts: { checkRunCountsByState: [], statusContextCountsByState: statusCounts } } });
   const { prs, greenWithStatuses } = parseMyPullRequests(searchBody([node]));
-  expect(greenWithStatuses).toEqual([{ nodeId: "PR_10342", pr: prs[0] }]);
+  expect(greenWithStatuses).toEqual([prs[0]]);
 });
 
 test.each([

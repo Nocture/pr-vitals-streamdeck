@@ -373,9 +373,9 @@ comes first. A token face then names its host, such as "GitHub" and "token expir
 
 - The plugin asks GitHub every 60 seconds. Each update is one GraphQL query. While a Review key or a Review slot
   shows GitHub, each update also searches your review requests, with a second query.
-- For the green pull requests with commit statuses, one more query asks if a status changed. Only then the plugin
-  reads the status history of that pull request, with one call, to find a [hidden build](#hidden-builds). When GitHub
-  does not answer, the last known answer counts. When GitHub refuses the token, the plugin asks again after an hour.
+- Each update also reads the status history of each green pull request with commit statuses, with one call each, to
+  find a [hidden build](#hidden-builds). An answer without a change does not count in GitHub's rate limit. When GitHub
+  does not answer, the last known answer counts. When GitHub refuses the call, the plugin asks again after an hour.
 - When GitHub fails on its side, the plugin asks again at once, one time. Such a failure is an HTTP 5xx answer, an
   empty answer, or the GraphQL error "Something went wrong while executing your query". GitHub gives them when a
   search runs out of time, and the next call usually works.

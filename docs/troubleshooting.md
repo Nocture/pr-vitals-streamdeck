@@ -40,6 +40,12 @@ The token sees none of your pull requests. Click a plugin key and open the **Acc
 **Token** of the host. On GitHub, check that the token has the `repo` scope. Then check **Show PRs from** on the
 **All keys** tab. See the [settings](../README.md#settings).
 
+## A GitHub pull request is green while a build still runs
+
+GitHub says that everything passed, and the plugin could not read the [status history](how-it-works.md#hidden-builds)
+to find the build. Look in the [log](#the-log) for "GitHub refused the status history". A token with the `repo` scope
+can read it. A fine-grained token needs the repository permission **Commit statuses: Read-only**.
+
 ## A list shows the wrong account
 
 A list profile that you open from the profile menu of Stream Deck shows the account that the last press of a summary

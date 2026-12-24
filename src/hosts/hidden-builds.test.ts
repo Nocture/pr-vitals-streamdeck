@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MyPullRequests } from "../github/types";
-import { json, pullRequest, streamDeckMock } from "../test-support";
+import { json, pullRequest } from "../test-support";
 import { HiddenBuilds, MAX_BUILD_AGE_MS } from "./hidden-builds";
 
 vi.mock("@elgato/streamdeck", async () => (await import("../test-support")).streamDeckMock);
 
 const TOKEN = "ghp_secret";
 const NOW_MS = Date.parse("2026-11-11T12:00:00Z");
-const GRAPHQL_URL = "https://api.github.com/graphql";
 const green = pullRequest({ rollupState: "SUCCESS", finishedChecks: 5, totalChecks: 5 });
 
 const status = (state: string, job: string, atMs = NOW_MS) => ({
@@ -20,29 +19,19 @@ const status = (state: string, job: string, atMs = NOW_MS) => ({
 const HIDDEN_BUILD = [status("success", "fast"), status("pending", "slow"), status("pending", "fast")];
 const ALL_ENDED = [status("success", "slow"), ...HIDDEN_BUILD];
 
-const found = (prs = [green]): MyPullRequests => ({
-  prs,
-  totalCount: prs.length,
-  greenWithStatuses: prs.map((pr) => ({ nodeId: `PR_${pr.number}`, pr })),
-});
+const found = (greenWithStatuses = [green]): MyPullRequests => ({ prs: greenWithStatuses, totalCount: greenWithStatuses.length, greenWithStatuses });
 
-const answerStatusIds = vi.fn<(nodeIds: string[]) => Response>();
-const answerHistory = vi.fn<(url: string) => Response>();
-const statusIds = (...ids: string[]) => (nodeIds: string[]) =>
-  json(200, {
-    data: { nodes: nodeIds.map((id) => ({ id, commits: { nodes: [{ commit: { oid: "abc123", status: { contexts: ids.map((contextId) => ({ id: contextId })) } } }] } })) },
-  });
+// GitHub: gives the history, or 304 when the ETag of the caller is the one of the history.
+const historyAnswer = (statuses: object[], etag: string) => (_url: string, sentEtag?: string) =>
+  sentEtag === etag ? new Response(null, { status: 304 }) : json(200, statuses, { ETag: etag });
+const answerHistory = vi.fn<(url: string, sentEtag?: string) => Response>();
 
 let hiddenBuilds: HiddenBuilds;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW_MS });
-  streamDeckMock.default.logger.warn.mockClear();
-  answerStatusIds.mockReset().mockImplementation(statusIds("SC_1"));
-  answerHistory.mockReset().mockImplementation(() => json(200, HIDDEN_BUILD));
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
-    url === GRAPHQL_URL ? answerStatusIds(JSON.parse(String(init.body)).variables.ids) : answerHistory(url),
-  );
+  answerHistory.mockReset().mockImplementation(historyAnswer(HIDDEN_BUILD, "hidden"));
+  vi.stubGlobal("fetch", async (url: string, init: { headers: Record<string, string> }) => answerHistory(url, init.headers["If-None-Match"]));
   hiddenBuilds = new HiddenBuilds();
 });
 
@@ -56,24 +45,22 @@ test("a green pull request with an open build is running, with one more check", 
 });
 
 test("a green pull request without an open build stays green", async () => {
-  answerHistory.mockImplementation(() => json(200, ALL_ENDED));
+  answerHistory.mockImplementation(historyAnswer(ALL_ENDED, "ended"));
   expect(await hiddenBuilds.reveal(TOKEN, found())).toEqual([green]);
 });
 
 test("asks nothing when no pull request is green with commit statuses", async () => {
   const running = pullRequest();
   expect(await hiddenBuilds.reveal(TOKEN, { prs: [running], totalCount: 1, greenWithStatuses: [] })).toEqual([running]);
-  expect(answerStatusIds).not.toHaveBeenCalled();
+  expect(answerHistory).not.toHaveBeenCalled();
 });
 
-test("reads the history again only when a status changed", async () => {
+test("a build stays open while its history does not change, and ends with its result", async () => {
   await hiddenBuilds.reveal(TOKEN, found());
   expect(await hiddenBuilds.reveal(TOKEN, found())).toMatchObject([{ rollupState: "PENDING" }]);
-  expect(answerHistory).toHaveBeenCalledTimes(1);
-  answerStatusIds.mockImplementation(statusIds("SC_2"));
-  answerHistory.mockImplementation(() => json(200, ALL_ENDED));
+  expect(answerHistory.mock.lastCall?.[1]).toBe("hidden");
+  answerHistory.mockImplementation(historyAnswer(ALL_ENDED, "ended"));
   expect(await hiddenBuilds.reveal(TOKEN, found())).toEqual([green]);
-  expect(answerHistory).toHaveBeenCalledTimes(2);
 });
 
 test("a build without an update for 6 hours does not count", async () => {
@@ -86,7 +73,7 @@ test("a build without an update for 6 hours does not count", async () => {
 
 test("the last known answer counts while GitHub does not answer", async () => {
   await hiddenBuilds.reveal(TOKEN, found());
-  answerStatusIds.mockImplementation(() => json(502, {}));
+  answerHistory.mockImplementation(() => json(502, {}));
   expect(await hiddenBuilds.reveal(TOKEN, found())).toMatchObject([{ rollupState: "PENDING" }]);
 });
 
@@ -96,24 +83,19 @@ test("a failed history read keeps GitHub's state and is tried again at the next 
   expect(await hiddenBuilds.reveal(TOKEN, found())).toMatchObject([{ rollupState: "PENDING" }]);
 });
 
-test("a repo that refuses its history does not stop the others, and is not asked again", async () => {
-  const other = { ...green, number: 7, repository: "webshop" };
-  answerHistory.mockImplementation((url) => (url.includes("/webshop/") ? json(404, {}) : json(200, HIDDEN_BUILD)));
-  for (let poll = 1; poll <= 2; poll += 1) {
-    expect(await hiddenBuilds.reveal(TOKEN, found([other, green]))).toMatchObject([{ rollupState: "SUCCESS" }, { rollupState: "PENDING" }]);
-  }
-  expect(answerHistory).toHaveBeenCalledTimes(2);
-});
-
-test("a token that cannot read commits is asked again only after an hour", async () => {
-  answerStatusIds.mockImplementation(() => json(200, { errors: [{ type: "FORBIDDEN", message: "Resource not accessible" }] }));
-  expect(await hiddenBuilds.reveal(TOKEN, found())).toEqual([green]);
+test("a refused history does not stop the others, and is asked again only after an hour", async () => {
+  const refused = { ...green, number: 7, repository: "webshop" };
+  answerHistory.mockImplementation((url, sentEtag) =>
+    url.includes("/webshop/") ? json(403, { message: "Resource not accessible" }) : historyAnswer(HIDDEN_BUILD, "hidden")(url, sentEtag),
+  );
+  const refusedCalls = () => answerHistory.mock.calls.filter(([url]) => url.includes("/webshop/")).length;
+  expect(await hiddenBuilds.reveal(TOKEN, found([refused, green]))).toMatchObject([{ rollupState: "SUCCESS" }, { rollupState: "PENDING" }]);
   vi.setSystemTime(NOW_MS + 3_599_999);
-  await hiddenBuilds.reveal(TOKEN, found());
-  expect(answerStatusIds).toHaveBeenCalledTimes(1);
+  await hiddenBuilds.reveal(TOKEN, found([refused, green]));
+  expect(refusedCalls()).toBe(1);
   vi.setSystemTime(NOW_MS + 3_600_000);
-  await hiddenBuilds.reveal(TOKEN, found());
-  expect(answerStatusIds).toHaveBeenCalledTimes(2);
+  await hiddenBuilds.reveal(TOKEN, found([refused, green]));
+  expect(refusedCalls()).toBe(2);
 });
 
 test("a rate limit pauses the reads until its reset", async () => {
@@ -121,7 +103,7 @@ test("a rate limit pauses the reads until its reset", async () => {
   expect(await hiddenBuilds.reveal(TOKEN, found())).toEqual([green]);
   vi.setSystemTime(NOW_MS + 60_000);
   await hiddenBuilds.reveal(TOKEN, found());
-  expect(answerStatusIds).toHaveBeenCalledTimes(1);
+  expect(answerHistory).toHaveBeenCalledTimes(1);
   vi.setSystemTime(NOW_MS + 90_000);
   expect(await hiddenBuilds.reveal(TOKEN, found())).toMatchObject([{ rollupState: "PENDING" }]);
 });
