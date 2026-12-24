@@ -28,10 +28,20 @@ export type HostAccountView = {
 /** What the account part of every settings page shows. The plugin sends it on request and after each change. */
 export type AccountView = {
   hosts: HostAccountView[];
+  // Whether the page shows Show PRs from.
+  hasSourceChoice: boolean;
   jira: JiraState;
   jiraProjectCount: number | null;
   jiraUpdatedMs: number | null;
 };
+
+const MIN_SOURCES_TO_PICK = 2;
+
+// One shown source leaves nothing to pick. One hidden source needs its box, or the user can never show it.
+export function hasSourceChoice(hosts: HostAccountView[]): boolean {
+  const sources = hosts.flatMap((host) => host.sources);
+  return sources.length >= MIN_SOURCES_TO_PICK || sources.some((source) => !source.isShown);
+}
 
 export interface PropertyInspectorHost {
   // An open settings page needs the account even while no key shows data.

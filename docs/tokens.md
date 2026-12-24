@@ -111,3 +111,13 @@ that gave them fails later. After a restart, it looks for them again with the to
   Then it calls Atlassian's gateway, `api.atlassian.com`, with your email and the Jira token.
 - [When it updates](how-it-works.md#when-it-updates) tells when the plugin calls each host and Jira.
   [What the plugin finds by itself](#what-the-plugin-finds-by-itself) tells when it checks the tokens.
+
+## Where the tokens are kept
+
+The tokens are in the global settings of the plugin, which Stream Deck stores on your computer. On Windows, they are
+in the Windows Credential Manager, in the entry `com.nocture.prvitals`. Stream Deck gives them only to this plugin.
+A key has no token in its own settings, so a profile that you export holds no token.
+
+A program that runs under your account can still read them. So give each token an expiry date, and only the scopes
+of this page. Elgato describes this storage in its
+[settings guide](https://docs.elgato.com/streamdeck/sdk/guides/settings).

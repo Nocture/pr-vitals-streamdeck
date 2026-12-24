@@ -196,10 +196,9 @@
   }
 
   // The options of both hosts. Each host has a heading while both hosts have options.
-  function showSources(hostViews) {
-    const optionCount = hostViews.reduce((count, view) => count + view.sources.length, 0);
+  function showSources(hostViews, hasSourceChoice) {
     const isHostNamed = hostViews.every((view) => view.sources.length > 0);
-    sourcesPart.hidden = optionCount < 2;
+    sourcesPart.hidden = !hasSourceChoice;
     showKeysEmpty();
     for (const view of hostViews) {
       const { sourcesHeading, sources } = hostParts[view.host];
@@ -240,7 +239,7 @@
     showSite(view.jira);
     showJiraToken(view);
     showEmailField();
-    showSources(hostViews);
+    showSources(hostViews, view.hasSourceChoice);
   }
 
   function showFollowHint() {

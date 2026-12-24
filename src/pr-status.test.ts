@@ -17,7 +17,7 @@ import type { PullRequest } from "./prs/pull-request";
 import type { AccountChoice, ListState } from "./prs/list-state";
 import { FRAME_MS } from "./frame-timer";
 import { REVIEW_REQUESTS_URL } from "./github/pages";
-import { MY_PRS_SEARCH, REVIEW_SEARCH } from "./github/query";
+import { MY_PRS_SEARCH, REVIEW_SEARCH, VIEWER_QUERY } from "./github/query";
 import { JIRA_INTERVAL_MS, JIRA_NEW_TICKET_WAIT_MS } from "./jira/statuses";
 import { DEFAULT_BRANCH_RETRY_MS } from "./hosts/default-branches";
 import { POLL_INTERVAL_MS } from "./hosts/github-poller";
@@ -25,7 +25,7 @@ import { MIN_SCAN_INTERVAL_MS } from "./hosts/review-scanner";
 import { APPEAR_SETTLE_MS, PrStatus, type StatusView } from "./pr-status";
 import { TOKENS_DOC_URL } from "./product";
 import { PULSE_MS } from "./prs/failure-clock";
-import { githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock } from "./test-support";
+import { githubFetch, json, prNode, searchBody, type SearchFetch, stage, streamDeckMock, viewerBody } from "./test-support";
 
 vi.mock("@elgato/streamdeck", async () => (await import("./test-support")).streamDeckMock);
 
@@ -197,6 +197,20 @@ test("the account view has a part for each host in order, and a host without a t
     ["bitbucket", "Bitbucket"],
   ]);
   expect(hosts[1]).toMatchObject({ token: { kind: "noToken" }, sources: [], updatedMs: null });
+});
+
+test.each([
+  { sources: "one hidden owner", organizations: [], ownerChoices: {}, hasSourceChoice: true },
+  { sources: "one shown owner", organizations: [], ownerChoices: { Nocture: true }, hasSourceChoice: false },
+  { sources: "two shown owners", organizations: ["acme"], ownerChoices: { Nocture: true }, hasSourceChoice: true },
+])("the account view tells whether Show PRs from has something to pick: $sources", async ({ organizations, ownerChoices, hasSourceChoice }) => {
+  const otherFetch = githubFetch(async () => json(200, searchBody([])));
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const isViewerQuery = init.body !== undefined && JSON.parse(String(init.body)).query === VIEWER_QUERY;
+    return isViewerQuery ? json(200, viewerBody("Nocture", organizations)) : otherFetch(url, init);
+  });
+  const status = await startWith({ githubToken: TOKEN, ownerChoices });
+  expect(status.accountView().hasSourceChoice).toBe(hasSourceChoice);
 });
 
 test("the settings page can hide an owner, which is saved and leaves the search", async () => {
