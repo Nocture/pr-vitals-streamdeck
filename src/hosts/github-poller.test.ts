@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
 import { GitHubRateLimitError, GitHubSsoError } from "../github/client";
-import { REVIEW_SEARCH } from "../github/query";
+import { REVIEW_SEARCH, STATUS_IDS_QUERY } from "../github/query";
 import { POLL_INTERVAL_MS, Poller } from "./github-poller";
 import { githubTokenOf } from "../settings";
 import { githubFetch, json, prNode, searchBody, type SearchFetch, streamDeckMock } from "../test-support";
@@ -466,4 +466,37 @@ test("unticking every owner leaves the list empty and keeps polling", async () =
   expect(poller.snapshot).toMatchObject({ kind: "ready", prs: [], totalCount: 0 });
   await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
   expect(fetchSpy).toHaveBeenCalledTimes(3);
+});
+
+const hiddenBuildFetch = (statusIds: () => Response) => {
+  const contexts = { checkRunCountsByState: [], statusContextCountsByState: [{ state: "SUCCESS", count: 5 }] };
+  const greenNode = prNode({ statusCheckRollup: { state: "SUCCESS", contexts } });
+  const created_at = new Date().toISOString();
+  const statusOf = (state: string, job: string) => ({ context: "ci/build", state, target_url: `https://ci.example.com/${job}/7`, created_at });
+  return githubFetch((url, init) => {
+    if (url.includes("/statuses?")) return json(200, [statusOf("success", "fast"), statusOf("pending", "slow"), statusOf("pending", "fast")]);
+    return JSON.parse(String(init.body)).query === STATUS_IDS_QUERY ? statusIds() : json(200, searchBody([greenNode]));
+  });
+};
+const statusIdsAnswer = () =>
+  json(200, { data: { nodes: [{ id: "PR_10342", commits: { nodes: [{ commit: { oid: "abc123", status: { contexts: [{ id: "SC_1" }] } } }] } }] } });
+
+test("a green pull request with a hidden build is running in both lists", async () => {
+  vi.stubGlobal("fetch", hiddenBuildFetch(statusIdsAnswer));
+  poller.setReviewWanted(true);
+  poller.setToken(TOKEN);
+  await vi.advanceTimersByTimeAsync(0);
+  const running = { kind: "ready", prs: [{ rollupState: "PENDING", finishedChecks: 5, totalChecks: 6 }] };
+  expect(poller.snapshot).toMatchObject(running);
+  expect(poller.reviewSnapshot).toMatchObject(running);
+});
+
+test("a new token forgets the hidden builds of the old one", async () => {
+  vi.stubGlobal("fetch", hiddenBuildFetch(statusIdsAnswer));
+  poller.setToken(TOKEN);
+  await vi.advanceTimersByTimeAsync(0);
+  vi.stubGlobal("fetch", hiddenBuildFetch(badGateway));
+  poller.setToken("ghp_other");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(poller.snapshot).toMatchObject({ kind: "ready", prs: [{ rollupState: "SUCCESS" }] });
 });

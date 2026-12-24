@@ -25,7 +25,7 @@ What each scope reads:
 
 | Scope | What the plugin reads |
 | --- | --- |
-| `repo` | Your open pull requests in private repositories: title, branches, draft, review decision, merge state and pipeline. Also the pull requests that wait for your review, and the default branch of each repository, which the Deploy list needs |
+| `repo` | Your open pull requests in private repositories: title, branches, draft, review decision, merge state, pipeline and commit statuses. Also the pull requests that wait for your review, and the default branch of each repository, which the Deploy list needs |
 | `read:org` | The organisations that you belong to, for **Show PRs from** and to find your Jira site. Without it, that list has only the owners of your open pull requests |
 | `user:email` | Your verified emails. Jira gets one of them with the Jira token. Without it, you type the email of your Atlassian account |
 

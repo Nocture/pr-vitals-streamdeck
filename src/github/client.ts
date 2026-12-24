@@ -7,9 +7,9 @@ import {
   GitHubSsoError,
   GitHubUnauthorizedError,
 } from "./errors";
-import { parseMyPullRequests } from "./parse";
-import { MY_PRS_QUERY, VIEWER_LOGIN_QUERY, VIEWER_QUERY } from "./query";
-import type { MyPullRequests, Viewer } from "./types";
+import { parseMyPullRequests, parseStatusIds } from "./parse";
+import { MY_PRS_QUERY, STATUS_IDS_QUERY, VIEWER_LOGIN_QUERY, VIEWER_QUERY } from "./query";
+import type { CommitStatusIds, MyPullRequests, Viewer } from "./types";
 
 const GITHUB_GRAPHQL_URL = "https://api.github.com/graphql";
 export const REQUEST_TIMEOUT_MS = 15_000;
@@ -47,6 +47,10 @@ export {
 
 export async function fetchMyPullRequests(token: string, search: string): Promise<MyPullRequests> {
   return parseMyPullRequests(await graphql(token, MY_PRS_QUERY, { search }));
+}
+
+export async function fetchStatusIds(token: string, nodeIds: string[]): Promise<CommitStatusIds[]> {
+  return parseStatusIds(await graphql(token, STATUS_IDS_QUERY, { ids: nodeIds }));
 }
 
 export async function fetchViewer(token: string): Promise<Viewer> {

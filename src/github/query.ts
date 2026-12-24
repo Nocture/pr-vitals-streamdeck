@@ -6,12 +6,19 @@ export const MY_PRS_QUERY = `query ($search: String!) {
   search(query: $search, type: ISSUE, first: 100) {
     issueCount
     nodes { ... on PullRequest {
-      number title url createdAt isDraft headRefName baseRefName reviewDecision mergeStateStatus
+      id number title url createdAt isDraft headRefName baseRefName reviewDecision mergeStateStatus
       repository { name owner { login } }
       statusCheckRollup { state
         contexts { checkRunCountsByState { state count } statusContextCountsByState { state count } } }
     } }
   }
+}`;
+
+// Not a part of MY_PRS_QUERY: a fine-grained token cannot read commits, and its refusal must not cost the list.
+export const STATUS_IDS_QUERY = `query ($ids: [ID!]!) {
+  nodes(ids: $ids) { ... on PullRequest {
+    id commits(last: 1) { nodes { commit { oid status { contexts { id } } } } }
+  } }
 }`;
 
 export const VIEWER_QUERY = "query { viewer { login organizations(first: 100) { nodes { login } } } }";

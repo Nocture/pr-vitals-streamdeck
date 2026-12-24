@@ -100,6 +100,7 @@ On GitHub, the band shows the state that GitHub gives for all the checks and sta
 - A check that runs, or one that GitHub expects but that has not started, makes it running.
 - Without a check, the pull request has no checks.
 - The amber share counts the checks that finished: passed, neutral or skipped.
+- A [hidden build](#hidden-builds) makes a green pull request running.
 
 On Bitbucket, the band shows the builds that Bitbucket lists on the pull request.
 
@@ -110,6 +111,23 @@ On Bitbucket, the band shows the builds that Bitbucket lists on the pull request
 
 Bitbucket Pipelines reports one build for a whole pipeline. So the amber share is often empty until the pipeline
 ends.
+
+### Hidden builds
+
+Some CIs, such as Jenkins, write commit statuses on GitHub. GitHub keeps only the last value of each status name. When
+two jobs write the same name, the result of the fast job hides the slow job, and GitHub says that everything passed.
+
+GitHub also keeps the history of the statuses. So the plugin looks there for a build that has no result yet:
+
+- A build is a status name with its link. A pending status opens it, and a result closes it.
+- A result also closes each build of that name that wrote nothing since the build of the result started. A result with
+  a link that no open build has closes them all. So a CI that changes its link on the way does not leave a build open.
+- An open build makes the pipeline running, and it counts as one more check that has not finished.
+- A build that wrote nothing for 6 hours does not count.
+
+The plugin does not see the wait between two stages when the CI writes a status for each stage and none for the whole
+build. GitHub Actions does not write commit statuses, so this part does not apply to it. GitHub itself still says that
+everything passed, so its merge button can be ready before the build ends.
 
 ## The ticket
 
@@ -355,6 +373,9 @@ comes first. A token face then names its host, such as "GitHub" and "token expir
 
 - The plugin asks GitHub every 60 seconds. Each update is one GraphQL query. While a Review key or a Review slot
   shows GitHub, each update also searches your review requests, with a second query.
+- For the green pull requests with commit statuses, one more query asks if a status changed. Only then the plugin
+  reads the status history of that pull request, with one call, to find a [hidden build](#hidden-builds). When GitHub
+  does not answer, the last known answer counts. When GitHub refuses the token, the plugin asks again after an hour.
 - When GitHub fails on its side, the plugin asks again at once, one time. Such a failure is an HTTP 5xx answer, an
   empty answer, or the GraphQL error "Something went wrong while executing your query". GitHub gives them when a
   search runs out of time, and the next call usually works.

@@ -10,6 +10,7 @@ export function json(status: number, body: unknown, headers: Record<string, stri
 
 export function prNode(overrides: object = {}): object {
   return {
+    id: "PR_10342",
     number: 10342,
     title: "ABC-20415 Profile page: avatar upload",
     url: "https://github.com/acme/billing/pull/10342",
