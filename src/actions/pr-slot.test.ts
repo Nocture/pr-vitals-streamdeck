@@ -242,6 +242,15 @@ test("a press opens the pull request and shows its Jira face", async () => {
   expect(shown(key)).toEqual(["Press again", "to open JIRA", "3s"]);
 });
 
+test("a press opens nothing when the link of the pull request is not an https address", async () => {
+  pullRequests = [prNode({ url: "file:///C:/Windows/System32/calc.exe" })];
+  await startPlugin();
+  const key = appear(at(0, 0), "first");
+  await settle();
+  await press(key);
+  expect(openUrl).not.toHaveBeenCalled();
+});
+
 test("a press opens the pull request even when the key image fails", async () => {
   await startPlugin();
   const key = appear(at(0, 0), "first");

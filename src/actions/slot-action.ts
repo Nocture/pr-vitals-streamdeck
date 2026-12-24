@@ -27,6 +27,7 @@ import { type KeyAccount, keyAccountOf, type KeySettings } from "../settings";
 
 export const JIRA_WINDOW_MS = 3_000;
 const SECOND_MS = 1_000;
+const HTTPS_PROTOCOL = "https:";
 
 type SlotFace =
   | SlotContent
@@ -79,7 +80,7 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
   }
 
   override async onKeyUp(ev: KeyUpEvent<KeySettings>): Promise<void> {
-    for (const url of this.press(ev.action.id)) await warnOnFailure(streamDeck.system.openUrl(url), "Opening the link");
+    for (const url of this.press(ev.action.id).filter(isHttpsLink)) await warnOnFailure(streamDeck.system.openUrl(url), "Opening the link");
     await warnOnFailure(this.redraw(), REDRAW_LABEL);
   }
 
@@ -262,6 +263,11 @@ export abstract class SlotAction extends SingletonAction<KeySettings> implements
     if (this.status.hostNameOf(notice.host, choice) === null) return firstSlotFaces(slotCount, { kind: "noData", notice });
     return [...firstSlotFaces(slotCount - 1, emptyList), { kind: "notice", notice }];
   }
+}
+
+// The link of a pull request comes from the answer of its host, and the system also starts a program from a link.
+function isHttpsLink(url: string): boolean {
+  return URL.canParse(url) && new URL(url).protocol === HTTPS_PROTOCOL;
 }
 
 // The first slot shows the face. The other slots are empty.
