@@ -96,7 +96,7 @@ Click a key to see its settings. The page has three tabs. **This key** shows wha
 | **Jira site** | Account | Found from your workspace and organisation names. Press **Change** to type it when the plugin does not find it, or finds the wrong one. |
 | **Jira token** | Account | Optional. Adds the white tick for resolved tickets. |
 | **Jira email** | Account | Shows only when Jira takes none of the emails of your accounts. Type the email of your Atlassian account. |
-| **Show PRs from** | All keys | Your GitHub organisations and Bitbucket workspaces. Untick one to hide its pull requests. Your own GitHub account starts unticked. Shows when there are two or more. |
+| **Show PRs from** | All keys | Your GitHub organisations and Bitbucket workspaces. Untick one to hide its pull requests. Your own GitHub account starts unticked. Shows when there are two or more, or when the only one is unticked. |
 | **Repo colours** | All keys | One colour per repository name. Click a repo to pick its colour. |
 
 ## Updating

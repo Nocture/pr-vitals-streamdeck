@@ -16,7 +16,7 @@ import { DEPLOYABLE_REVIEWS, deployList, orderDeploy } from "./prs/deploy";
 import { FailureClock } from "./prs/failure-clock";
 import { type AccountChoice, hostListOf, type ListState, mergeLists } from "./prs/list-state";
 import { noticeOf } from "./prs/notices";
-import { type AccountView, type HostAccountView, type PropertyInspectorHost, sendAccount } from "./property-inspector";
+import { type AccountView, hasSourceChoice, type HostAccountView, type PropertyInspectorHost, sendAccount } from "./property-inspector";
 import { bitbucketTokenOf, githubTokenOf, type GlobalSettings, jiraEmailOf, jiraSiteHost, jiraTokenOf, type KeyAccount } from "./settings";
 import { SettingsStore } from "./settings-store";
 
@@ -163,8 +163,10 @@ export class PrStatus implements PropertyInspectorHost {
   }
 
   accountView(): AccountView {
+    const hosts = this.hosts.map((source) => this.hostAccountView(source));
     return {
-      hosts: this.hosts.map((source) => this.hostAccountView(source)),
+      hosts,
+      hasSourceChoice: hasSourceChoice(hosts),
       jira: this.account.jira,
       jiraProjectCount: this.account.jiraProjects?.length ?? null,
       jiraUpdatedMs: this.jiraStatuses.updatedMs,

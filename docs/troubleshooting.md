@@ -38,7 +38,7 @@ shows, and has each notice text.
 
 The token sees none of your pull requests. Click a plugin key and open the **Account** tab. Check the line below the
 **Token** of the host. On GitHub, check that the token has the `repo` scope. Then check **Show PRs from** on the
-**All keys** tab. See the [settings](../README.md#settings).
+**All keys** tab: your own GitHub account starts unticked. See the [settings](../README.md#settings).
 
 ## A GitHub pull request is green while a build still runs
 

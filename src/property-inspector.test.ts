@@ -23,6 +23,7 @@ const ACCOUNT_VIEW: AccountView = {
     },
     { host: "bitbucket", name: "Bitbucket", token: { kind: "noToken" }, sources: [], updatedMs: null, pollIntervalMs: 60_000 },
   ],
+  hasSourceChoice: true,
   jira: { kind: "connected", host: "acme.atlassian.net", isTyped: false },
   jiraProjectCount: 3,
   jiraUpdatedMs: 1_700_000_100_000,
