@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { GitHubUnauthorizedError } from "./errors";
-import { fetchDefaultBranch, fetchEmails } from "./rest";
+import { fetchDefaultBranch, fetchEmails, fetchStatusHistory } from "./rest";
 import { json } from "../test-support";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -37,4 +37,35 @@ test("reads the verified emails, the primary one first", async () => {
 test.each([403, 404])("a token without the scope user:email gets no email: HTTP %i", async (status) => {
   vi.stubGlobal("fetch", async () => json(status, { message: "Not Found" }));
   expect(await fetchEmails("ghp_secret")).toEqual([]);
+});
+
+test("reads the status history of a pull request, and a status without a link has an empty one", async () => {
+  const statuses = [
+    { context: "ci/build", state: "success", target_url: "https://ci.example.com/7", created_at: "2026-11-11T10:00:05Z" },
+    { context: "ci/build", state: "pending", target_url: null, created_at: "2026-11-11T10:00:00Z" },
+  ];
+  const fetchStub = vi.fn(async (_url: string, _init: RequestInit) => json(200, statuses, { ETag: 'W/"one"' }));
+  vi.stubGlobal("fetch", fetchStub);
+  expect(await fetchStatusHistory("ghp_secret", "acme", "billing", 12, null)).toEqual({
+    etag: 'W/"one"',
+    statuses: [
+      { context: "ci/build", state: "success", link: "https://ci.example.com/7", writtenMs: Date.parse("2026-11-11T10:00:05Z") },
+      { context: "ci/build", state: "pending", link: "", writtenMs: Date.parse("2026-11-11T10:00:00Z") },
+    ],
+  });
+  const [url, init] = fetchStub.mock.calls[0];
+  expect(url).toBe("https://api.github.com/repos/acme/billing/commits/pull/12/head/statuses?per_page=100");
+  expect(init.headers).not.toHaveProperty("If-None-Match");
+});
+
+test("a status history that did not change since the last answer gives null", async () => {
+  const fetchStub = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 304 }));
+  vi.stubGlobal("fetch", fetchStub);
+  expect(await fetchStatusHistory("ghp_secret", "acme", "billing", 12, 'W/"one"')).toBeNull();
+  expect(fetchStub.mock.calls[0][1].headers).toMatchObject({ "If-None-Match": 'W/"one"' });
+});
+
+test("an answer that is no list of statuses is a request error", async () => {
+  vi.stubGlobal("fetch", async () => json(200, { message: "Moved" }));
+  await expect(fetchStatusHistory("ghp_secret", "acme", "billing", 12, null)).rejects.toThrow("Unexpected GitHub response");
 });

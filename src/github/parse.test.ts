@@ -87,3 +87,19 @@ test.each([
   const [pr] = parseMyPullRequests(searchBody([prNode({ statusCheckRollup: { state } })])).prs;
   expect(pr.rollupState).toBe(expected);
 });
+
+const statusCounts = [{ state: "SUCCESS", count: 2 }];
+
+test("lists a green pull request with commit statuses for the hidden builds", () => {
+  const node = prNode({ statusCheckRollup: { state: "SUCCESS", contexts: { checkRunCountsByState: [], statusContextCountsByState: statusCounts } } });
+  const { prs, greenWithStatuses } = parseMyPullRequests(searchBody([node]));
+  expect(greenWithStatuses).toEqual([prs[0]]);
+});
+
+test.each([
+  ["is not green", { state: "PENDING", contexts: { statusContextCountsByState: statusCounts } }],
+  ["has only check runs", { state: "SUCCESS", contexts: { checkRunCountsByState: statusCounts, statusContextCountsByState: [] } }],
+  ["has no checks", null],
+])("a pull request that %s has no hidden builds to look for", (_case, statusCheckRollup) => {
+  expect(parseMyPullRequests(searchBody([prNode({ statusCheckRollup })])).greenWithStatuses).toEqual([]);
+});

@@ -467,3 +467,32 @@ test("unticking every owner leaves the list empty and keeps polling", async () =
   await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
   expect(fetchSpy).toHaveBeenCalledTimes(3);
 });
+
+const hiddenBuildFetch = (historyStatus: number) => {
+  const contexts = { checkRunCountsByState: [], statusContextCountsByState: [{ state: "SUCCESS", count: 5 }] };
+  const greenNode = prNode({ statusCheckRollup: { state: "SUCCESS", contexts } });
+  const created_at = new Date().toISOString();
+  const statusOf = (state: string, job: string) => ({ context: "ci/build", state, target_url: `https://ci.example.com/${job}/7`, created_at });
+  const history = [statusOf("success", "fast"), statusOf("pending", "slow"), statusOf("pending", "fast")];
+  return githubFetch((url) => (url.includes("/statuses?") ? json(historyStatus, history) : json(200, searchBody([greenNode]))));
+};
+
+test("a green pull request with a hidden build is running in both lists", async () => {
+  vi.stubGlobal("fetch", hiddenBuildFetch(200));
+  poller.setReviewWanted(true);
+  poller.setToken(TOKEN);
+  await vi.advanceTimersByTimeAsync(0);
+  const running = { kind: "ready", prs: [{ rollupState: "PENDING", finishedChecks: 5, totalChecks: 6 }] };
+  expect(poller.snapshot).toMatchObject(running);
+  expect(poller.reviewSnapshot).toMatchObject(running);
+});
+
+test("a new token forgets the hidden builds of the old one", async () => {
+  vi.stubGlobal("fetch", hiddenBuildFetch(200));
+  poller.setToken(TOKEN);
+  await vi.advanceTimersByTimeAsync(0);
+  vi.stubGlobal("fetch", hiddenBuildFetch(502));
+  poller.setToken("ghp_other");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(poller.snapshot).toMatchObject({ kind: "ready", prs: [{ rollupState: "SUCCESS" }] });
+});

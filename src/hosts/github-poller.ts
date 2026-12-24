@@ -12,6 +12,8 @@ import { ownerSearch, reviewSearch } from "../github/owners";
 import type { Viewer } from "../github/types";
 import { messageOf, notifyChange } from "../log";
 import { sortMyPrs } from "../prs/derive";
+import type { PullRequest } from "../prs/pull-request";
+import { HiddenBuilds } from "./hidden-builds";
 import { type PrSnapshot, type ReviewSnapshot, withIssue, withOfflineIssue } from "./host-source";
 
 export const POLL_INTERVAL_MS = 60_000;
@@ -58,6 +60,8 @@ export class Poller {
   private failedReviewSearchesInRow = 0;
   private currentViewer: Viewer | null = null;
   private ownersSeen = new Set<string>();
+  private hiddenBuilds = new HiddenBuilds();
+  private hiddenReviewBuilds = new HiddenBuilds();
   private ownerChoices: Record<string, boolean> = {};
 
   constructor(private readonly onChange: () => void) {}
@@ -90,6 +94,8 @@ export class Poller {
     this.token = token;
     this.currentViewer = null;
     this.ownersSeen = new Set();
+    this.hiddenBuilds = new HiddenBuilds();
+    this.hiddenReviewBuilds = new HiddenBuilds();
     this.current = token === null ? { kind: "noToken" } : { kind: "waiting", issue: null };
     this.currentReview = { kind: "waiting", issue: null };
     this.failedPollsInRow = 0;
@@ -148,7 +154,7 @@ export class Poller {
       if (polledToken !== this.token) return;
       this.currentViewer = viewer;
       const [{ prs, totalCount }, review] = await Promise.all([
-        callGitHub(POLL_LABEL, () => fetchMyPullRequests(polledToken, ownerSearch(viewer.login, this.ownerChoices))),
+        this.search(POLL_LABEL, polledToken, ownerSearch(viewer.login, this.ownerChoices), this.hiddenBuilds),
         this.isReviewWanted ? this.searchReviewRequests(polledToken, viewer) : null,
       ]);
       if (polledToken === this.token) for (const pr of prs) this.ownersSeen.add(pr.owner);
@@ -166,11 +172,15 @@ export class Poller {
     notifyChange(this.onChange);
   }
 
+  private async search(label: string, token: string, search: string, hiddenBuilds: HiddenBuilds): Promise<{ prs: PullRequest[]; totalCount: number }> {
+    const found = await callGitHub(label, () => fetchMyPullRequests(token, search));
+    return { prs: await hiddenBuilds.reveal(token, found), totalCount: found.totalCount };
+  }
+
   // A failed review search marks only the review snapshot, so that it never stops the other keys.
   private async searchReviewRequests(token: string, viewer: Viewer): Promise<ReviewSnapshot> {
     try {
-      const search = () => fetchMyPullRequests(token, reviewSearch(viewer.login, this.ownerChoices));
-      const { prs } = await callGitHub(REVIEW_SEARCH_LABEL, search);
+      const { prs } = await this.search(REVIEW_SEARCH_LABEL, token, reviewSearch(viewer.login, this.ownerChoices), this.hiddenReviewBuilds);
       this.failedReviewSearchesInRow = 0;
       return { kind: "ready", prs: sortMyPrs(prs), updatedMs: Date.now(), issue: null };
     } catch (error) {

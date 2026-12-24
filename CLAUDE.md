@@ -54,7 +54,9 @@ path on Windows and on macOS.
   The parser of each host makes the same `PullRequest`, with its `host`. No SDK import in `github/` or `bitbucket/`.
 - `src/hosts/`: one `HostSource` per host (`GitHubHost`, `BitbucketHost`). A host owns its poller, its
   `DefaultBranches` and its token pages. `PrSnapshot` and `ReviewSnapshot` are in `host-source.ts`. The Bitbucket
-  host also owns a `ReviewScanner`, which finds the review requests with a `CallBucket`.
+  host also owns a `ReviewScanner`, which finds the review requests with a `CallBucket`. The GitHub poller passes each
+  search through a `HiddenBuilds`, which makes a green pull request running while a build has no result
+  (`openBuilds` in `src/github/open-builds.ts`).
 - `src/prs/`: the rules over a `PullRequest`. `derive.ts` gives the pipeline, the review state and the ticket.
   `deploy.ts` gives the Deploy list. `slots.ts` gives the content of each slot. `summary.ts` gives the counts.
   `list-state.ts` makes the `HostList` of a host and merges them with `mergeLists` into a `ListState`.
